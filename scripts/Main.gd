@@ -7,6 +7,7 @@ const TILE_GAP := 4.0
 const GRID_ORIGIN := Vector2(60.0, 96.0)
 const STARTING_SEEDS := 10
 const HARVEST_VALUE := 5
+const SEED_COST := 3
 
 @export var farm_tile_scene: PackedScene
 
@@ -16,6 +17,7 @@ var seeds := STARTING_SEEDS
 var coins := 0
 var coins_label: Label
 var seeds_label: Label
+var shop_button: Button
 
 
 func _ready() -> void:
@@ -59,8 +61,10 @@ func _build_ui() -> void:
 
 	coins_label = _make_stat_label()
 	seeds_label = _make_stat_label()
+	shop_button = _make_shop_button()
 	stats_row.add_child(coins_label)
 	stats_row.add_child(seeds_label)
+	stats_row.add_child(shop_button)
 
 
 func _make_stat_label() -> Label:
@@ -69,6 +73,17 @@ func _make_stat_label() -> Label:
 	label.add_theme_color_override("font_color", Color(0.93, 0.88, 0.72))
 	label.add_theme_font_size_override("font_size", 24)
 	return label
+
+
+func _make_shop_button() -> Button:
+	var button := Button.new()
+	button.name = "ShopButton"
+	button.text = "Shop: Buy Seed (3)"
+	button.custom_minimum_size = Vector2(190.0, 36.0)
+	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	button.add_theme_font_size_override("font_size", 18)
+	button.pressed.connect(_on_shop_button_pressed)
+	return button
 
 
 func _build_grid() -> void:
@@ -106,6 +121,16 @@ func _on_tile_clicked(tile) -> void:
 			_update_ui()
 
 
+func _on_shop_button_pressed() -> void:
+	if coins < SEED_COST:
+		return
+
+	coins -= SEED_COST
+	seeds += 1
+	_update_ui()
+
+
 func _update_ui() -> void:
 	coins_label.text = "Coins: %d" % coins
 	seeds_label.text = "Seeds: %d" % seeds
+	shop_button.disabled = coins < SEED_COST
