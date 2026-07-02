@@ -10,28 +10,38 @@ const HARVEST_VALUE := 5
 const SEED_COST := 3
 const DAY_DURATION := 60.0
 const NIGHT_DURATION := 30.0
+const ENEMY_SPAWN_INTERVAL := 3.0
+const BASE_STARTING_HEALTH := 10
+const BASE_X := 36.0
 
 enum Phase { DAY, NIGHT }
 
 @export var farm_tile_scene: PackedScene
+@export var enemy_scene: PackedScene
 
 @onready var farm_grid: Node2D = $FarmGrid
+@onready var enemies: Node2D = $Enemies
 
 var current_phase := Phase.DAY
 var seeds := STARTING_SEEDS
 var coins := 0
+var base_health := BASE_STARTING_HEALTH
 var coins_label: Label
 var seeds_label: Label
+var base_health_label: Label
 var phase_label: Label
 var phase_timer_label: Label
 var shop_button: Button
 var phase_timer: Timer
+var enemy_spawn_timer: Timer
 
 
 func _ready() -> void:
+	randomize()
 	_build_ui()
 	_build_grid()
 	_build_phase_timer()
+	_build_enemy_spawn_timer()
 	_start_phase(Phase.DAY)
 	_update_ui()
 	set_process(true)
@@ -57,6 +67,7 @@ func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, viewport_size), background_color, true)
 	draw_rect(farm_bounds, farm_background_color, true)
 	draw_rect(farm_bounds, farm_border_color, false, 3.0)
+	_draw_farm_base(farm_size, is_night)
 
 
 func _build_ui() -> void:
@@ -85,9 +96,11 @@ func _build_ui() -> void:
 
 	coins_label = _make_stat_label()
 	seeds_label = _make_stat_label()
+	base_health_label = _make_stat_label(Vector2(190.0, 32.0))
 	shop_button = _make_shop_button()
 	stats_row.add_child(coins_label)
 	stats_row.add_child(seeds_label)
+	stats_row.add_child(base_health_label)
 	stats_row.add_child(shop_button)
 
 	var phase_row := HBoxContainer.new()
@@ -149,11 +162,24 @@ func _build_phase_timer() -> void:
 	add_child(phase_timer)
 
 
+func _build_enemy_spawn_timer() -> void:
+	enemy_spawn_timer = Timer.new()
+	enemy_spawn_timer.name = "EnemySpawnTimer"
+	enemy_spawn_timer.wait_time = ENEMY_SPAWN_INTERVAL
+	enemy_spawn_timer.one_shot = false
+	enemy_spawn_timer.timeout.connect(_on_enemy_spawn_timer_timeout)
+	add_child(enemy_spawn_timer)
+
+
 func _start_phase(phase: int) -> void:
 	current_phase = phase
 	phase_timer.stop()
 	phase_timer.wait_time = DAY_DURATION if current_phase == Phase.DAY else NIGHT_DURATION
 	phase_timer.start()
+	if current_phase == Phase.NIGHT:
+		_start_enemy_waves()
+	else:
+		_stop_enemy_waves()
 	_apply_phase_visuals()
 	_update_phase_ui()
 
@@ -172,6 +198,54 @@ func _on_phase_timer_timeout() -> void:
 		_start_phase(Phase.NIGHT)
 	else:
 		_start_phase(Phase.DAY)
+
+
+func _start_enemy_waves() -> void:
+	if enemy_spawn_timer == null:
+		return
+
+	enemy_spawn_timer.start()
+
+
+func _stop_enemy_waves() -> void:
+	if enemy_spawn_timer == null:
+		return
+
+	enemy_spawn_timer.stop()
+
+
+func _on_enemy_spawn_timer_timeout() -> void:
+	if current_phase != Phase.NIGHT:
+		return
+
+	_spawn_enemy()
+
+
+func _spawn_enemy() -> void:
+	if enemy_scene == null:
+		push_error("Enemy scene is not assigned.")
+		return
+
+	var enemy = enemy_scene.instantiate()
+	if not enemy.has_signal("reached_base") or not enemy.has_method("configure"):
+		push_error("Enemy scene must use the expected enemy script.")
+		enemy.queue_free()
+		return
+
+	var viewport_size := get_viewport_rect().size
+	var spawn_x := viewport_size.x + 32.0
+	var farm_top := GRID_ORIGIN.y + TILE_SIZE.y * 0.5
+	var farm_bottom := GRID_ORIGIN.y + (GRID_ROWS - 1) * (TILE_SIZE.y + TILE_GAP) + TILE_SIZE.y * 0.5
+	enemy.position = Vector2(spawn_x, randf_range(farm_top, farm_bottom))
+	enemy.configure(BASE_X)
+	enemy.reached_base.connect(_on_enemy_reached_base)
+	enemies.add_child(enemy)
+
+
+func _on_enemy_reached_base(_enemy) -> void:
+	base_health = max(0, base_health - 1)
+	_update_ui()
+	queue_redraw()
 
 
 func _on_tile_clicked(tile) -> void:
@@ -200,6 +274,7 @@ func _on_shop_button_pressed() -> void:
 func _update_ui() -> void:
 	coins_label.text = "Coins: %d" % coins
 	seeds_label.text = "Seeds: %d" % seeds
+	base_health_label.text = "Base Health: %d" % base_health
 	shop_button.disabled = coins < SEED_COST
 
 
@@ -217,3 +292,12 @@ func _get_phase_seconds_left() -> int:
 		return int(DAY_DURATION if current_phase == Phase.DAY else NIGHT_DURATION)
 
 	return max(0, int(ceil(phase_timer.time_left)))
+
+
+func _draw_farm_base(farm_size: Vector2, is_night: bool) -> void:
+	var base_rect := Rect2(Vector2(BASE_X - 10.0, GRID_ORIGIN.y - 8.0), Vector2(20.0, farm_size.y + 16.0))
+	var base_color := Color(0.46, 0.18, 0.18) if is_night else Color(0.50, 0.24, 0.18)
+	var base_border_color := Color(0.88, 0.42, 0.32) if base_health > 0 else Color(0.25, 0.25, 0.25)
+
+	draw_rect(base_rect, base_color, true)
+	draw_rect(base_rect, base_border_color, false, 2.0)
