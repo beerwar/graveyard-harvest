@@ -51,6 +51,13 @@ func harvest() -> bool:
 	return true
 
 
+func reset_crop() -> void:
+	crop_state = CropState.EMPTY
+	growth_elapsed = 0.0
+	set_process(false)
+	queue_redraw()
+
+
 func _process(delta: float) -> void:
 	if crop_state != CropState.GROWING:
 		return
