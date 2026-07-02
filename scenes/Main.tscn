@@ -9,10 +9,10 @@
 script = ExtResource("1_main")
 farm_tile_scene = ExtResource("2_tile")
 enemy_scene = ExtResource("3_enemy")
-zombie_defender_scene = ExtResource("4_defender")
+raised_zombie_scene = ExtResource("4_defender")
 
 [node name="FarmGrid" type="Node2D" parent="."]
 
 [node name="Enemies" type="Node2D" parent="."]
 
-[node name="Defenders" type="Node2D" parent="."]
+[node name="RaisedZombies" type="Node2D" parent="."]

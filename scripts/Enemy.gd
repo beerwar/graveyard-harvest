@@ -1,5 +1,8 @@
 extends Node2D
 
+# Temporary beta raid target. These walking raiders keep nighttime pressure
+# testable for now, but the long-term direction is a farm-raised zombie
+# raid/army system rather than lane defense.
 signal reached_base(enemy)
 
 @export var speed := 35.0
