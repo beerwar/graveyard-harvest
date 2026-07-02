@@ -13,25 +13,31 @@ const NIGHT_DURATION := 30.0
 const ENEMY_SPAWN_INTERVAL := 3.0
 const BASE_STARTING_HEALTH := 10
 const BASE_X := 36.0
+const ZOMBIE_DEFENDER_COST := 20
 
 enum Phase { DAY, NIGHT }
 
 @export var farm_tile_scene: PackedScene
 @export var enemy_scene: PackedScene
+@export var zombie_defender_scene: PackedScene
 
 @onready var farm_grid: Node2D = $FarmGrid
 @onready var enemies: Node2D = $Enemies
+@onready var defenders: Node2D = $Defenders
 
 var current_phase := Phase.DAY
 var seeds := STARTING_SEEDS
 var coins := 0
 var base_health := BASE_STARTING_HEALTH
+var is_placing_zombie_defender := false
+var defender_tiles := {}
 var coins_label: Label
 var seeds_label: Label
 var base_health_label: Label
 var phase_label: Label
 var phase_timer_label: Label
 var shop_button: Button
+var zombie_defender_button: Button
 var phase_timer: Timer
 var enemy_spawn_timer: Timer
 
@@ -97,21 +103,23 @@ func _build_ui() -> void:
 	coins_label = _make_stat_label()
 	seeds_label = _make_stat_label()
 	base_health_label = _make_stat_label(Vector2(190.0, 32.0))
-	shop_button = _make_shop_button()
 	stats_row.add_child(coins_label)
 	stats_row.add_child(seeds_label)
 	stats_row.add_child(base_health_label)
-	stats_row.add_child(shop_button)
 
 	var phase_row := HBoxContainer.new()
 	phase_row.name = "PhaseRow"
-	phase_row.add_theme_constant_override("separation", 28)
+	phase_row.add_theme_constant_override("separation", 12)
 	ui_column.add_child(phase_row)
 
 	phase_label = _make_stat_label(Vector2(150.0, 28.0), 20)
 	phase_timer_label = _make_stat_label(Vector2(150.0, 28.0), 20)
+	shop_button = _make_shop_button()
+	zombie_defender_button = _make_zombie_defender_button()
 	phase_row.add_child(phase_label)
 	phase_row.add_child(phase_timer_label)
+	phase_row.add_child(shop_button)
+	phase_row.add_child(zombie_defender_button)
 
 
 func _make_stat_label(minimum_size: Vector2 = Vector2(150.0, 32.0), font_size: int = 24) -> Label:
@@ -130,6 +138,18 @@ func _make_shop_button() -> Button:
 	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	button.add_theme_font_size_override("font_size", 18)
 	button.pressed.connect(_on_shop_button_pressed)
+	return button
+
+
+func _make_zombie_defender_button() -> Button:
+	var button := Button.new()
+	button.name = "ZombieDefenderButton"
+	button.text = "Place Zombie (20)"
+	button.toggle_mode = true
+	button.custom_minimum_size = Vector2(190.0, 36.0)
+	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	button.add_theme_font_size_override("font_size", 18)
+	button.toggled.connect(_on_zombie_defender_button_toggled)
 	return button
 
 
@@ -190,6 +210,7 @@ func _apply_phase_visuals() -> void:
 	else:
 		farm_grid.modulate = Color.WHITE
 
+	_set_defenders_active(current_phase == Phase.NIGHT)
 	queue_redraw()
 
 
@@ -239,6 +260,7 @@ func _spawn_enemy() -> void:
 	enemy.position = Vector2(spawn_x, randf_range(farm_top, farm_bottom))
 	enemy.configure(BASE_X)
 	enemy.reached_base.connect(_on_enemy_reached_base)
+	enemy.add_to_group("enemies")
 	enemies.add_child(enemy)
 
 
@@ -249,6 +271,13 @@ func _on_enemy_reached_base(_enemy) -> void:
 
 
 func _on_tile_clicked(tile) -> void:
+	if is_placing_zombie_defender:
+		_try_place_zombie_defender(tile)
+		return
+
+	if defender_tiles.has(tile.grid_position):
+		return
+
 	if tile.is_empty():
 		if seeds <= 0:
 			return
@@ -271,11 +300,73 @@ func _on_shop_button_pressed() -> void:
 	_update_ui()
 
 
+func _on_zombie_defender_button_toggled(pressed: bool) -> void:
+	if pressed and coins < ZOMBIE_DEFENDER_COST:
+		_set_zombie_defender_placement_mode(false)
+		return
+
+	_set_zombie_defender_placement_mode(pressed)
+
+
+func _try_place_zombie_defender(tile) -> void:
+	if coins < ZOMBIE_DEFENDER_COST:
+		_set_zombie_defender_placement_mode(false)
+		_update_ui()
+		return
+
+	if not _is_valid_zombie_defender_tile(tile):
+		return
+
+	if zombie_defender_scene == null:
+		push_error("Zombie defender scene is not assigned.")
+		_set_zombie_defender_placement_mode(false)
+		return
+
+	var zombie_defender = zombie_defender_scene.instantiate()
+	if not zombie_defender.has_method("configure") or not zombie_defender.has_method("set_attacks_enabled"):
+		push_error("Zombie defender scene must use the expected defender script.")
+		zombie_defender.queue_free()
+		_set_zombie_defender_placement_mode(false)
+		return
+
+	coins -= ZOMBIE_DEFENDER_COST
+	defender_tiles[tile.grid_position] = zombie_defender
+	zombie_defender.position = tile.position + TILE_SIZE * 0.5
+	zombie_defender.configure(enemies)
+	zombie_defender.set_attacks_enabled(current_phase == Phase.NIGHT)
+	defenders.add_child(zombie_defender)
+	_set_zombie_defender_placement_mode(false)
+	_update_ui()
+
+
+func _is_valid_zombie_defender_tile(tile) -> bool:
+	return tile.is_empty() and not defender_tiles.has(tile.grid_position)
+
+
+func _set_zombie_defender_placement_mode(active: bool) -> void:
+	is_placing_zombie_defender = active
+	if zombie_defender_button == null:
+		return
+
+	zombie_defender_button.button_pressed = active
+	zombie_defender_button.text = "Pick Empty Tile" if active else "Place Zombie (20)"
+
+
+func _set_defenders_active(active: bool) -> void:
+	for defender in defenders.get_children():
+		if defender.has_method("set_attacks_enabled"):
+			defender.set_attacks_enabled(active)
+
+
 func _update_ui() -> void:
+	if is_placing_zombie_defender and coins < ZOMBIE_DEFENDER_COST:
+		_set_zombie_defender_placement_mode(false)
+
 	coins_label.text = "Coins: %d" % coins
 	seeds_label.text = "Seeds: %d" % seeds
 	base_health_label.text = "Base Health: %d" % base_health
 	shop_button.disabled = coins < SEED_COST
+	zombie_defender_button.disabled = coins < ZOMBIE_DEFENDER_COST and not is_placing_zombie_defender
 
 
 func _update_phase_ui() -> void:
