@@ -40,7 +40,6 @@ const DESTINATIONS: Array[Dictionary] = [
 
 var selected_destination_id: String = ""
 var destination_cards: Dictionary = {}
-var select_abandoned_market_button: Button
 var continue_button: Button
 var status_toast: ToastMessage
 
@@ -76,25 +75,33 @@ func _build_ui() -> void:
 	column.add_theme_constant_override("separation", 12)
 	margin.add_child(column)
 
-	var header_panel: PanelContainer = _make_panel("MapHeaderPanel", Vector2(0.0, 108.0))
+	var header_panel: PanelContainer = _make_panel("MapHeaderPanel", Vector2(0.0, 158.0))
 	column.add_child(header_panel)
 	var header_column: VBoxContainer = _add_panel_column(header_panel)
-	var title_label: Label = _make_label("World Map", Vector2(0.0, 28.0))
-	header_column.add_child(title_label)
+	header_column.add_child(_make_label("World Map", Vector2(0.0, 28.0)))
 
-	var inventory_row: HBoxContainer = HBoxContainer.new()
-	inventory_row.name = "InventoryRow"
-	inventory_row.add_theme_constant_override("separation", 8)
-	header_column.add_child(inventory_row)
-	_add_resource_pill(inventory_row, "Coins", GameState.coins, COIN_ACCENT_COLOR, Vector2(150.0, 44.0))
-	_add_resource_pill(inventory_row, "Farmhands", GameState.get_zombie_count(GameState.ZOMBIE_FARMHAND), ZOMBIE_ACCENT_COLOR, Vector2(150.0, 44.0))
-	_add_resource_pill(inventory_row, "Sprinters", GameState.get_zombie_count(GameState.ZOMBIE_SPRINTER), Color(0.62, 0.90, 0.48), Vector2(150.0, 44.0))
-	_add_resource_pill(inventory_row, "Brutes", GameState.get_zombie_count(GameState.ZOMBIE_BRUTE), Color(0.24, 0.52, 0.25), Vector2(150.0, 44.0))
+	var inventory_flow: HFlowContainer = HFlowContainer.new()
+	inventory_flow.name = "InventoryFlow"
+	inventory_flow.add_theme_constant_override("h_separation", 8)
+	inventory_flow.add_theme_constant_override("v_separation", 8)
+	header_column.add_child(inventory_flow)
+	_add_resource_pill(inventory_flow, "Coins", GameState.coins, COIN_ACCENT_COLOR, Vector2(138.0, 44.0))
+	_add_resource_pill(inventory_flow, "Farmhands", GameState.get_zombie_count(GameState.ZOMBIE_FARMHAND), ZOMBIE_ACCENT_COLOR, Vector2(138.0, 44.0))
+	_add_resource_pill(inventory_flow, "Sprinters", GameState.get_zombie_count(GameState.ZOMBIE_SPRINTER), Color(0.62, 0.90, 0.48), Vector2(138.0, 44.0))
+	_add_resource_pill(inventory_flow, "Brutes", GameState.get_zombie_count(GameState.ZOMBIE_BRUTE), Color(0.24, 0.52, 0.25), Vector2(138.0, 44.0))
+
+	var card_scroll: ScrollContainer = ScrollContainer.new()
+	card_scroll.name = "DestinationScroll"
+	card_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	card_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	card_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	column.add_child(card_scroll)
 
 	var card_column: VBoxContainer = VBoxContainer.new()
 	card_column.name = "DestinationCards"
+	card_column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	card_column.add_theme_constant_override("separation", 10)
-	column.add_child(card_column)
+	card_scroll.add_child(card_column)
 
 	for destination in DESTINATIONS:
 		var card: InfoCard = INFO_CARD_SCENE.instantiate() as InfoCard
@@ -102,6 +109,7 @@ func _build_ui() -> void:
 			push_error("Unable to instantiate InfoCard.")
 			continue
 
+		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		card_column.add_child(card)
 		var destination_id: String = str(destination["id"])
 		destination_cards[destination_id] = card
@@ -120,17 +128,15 @@ func _build_ui() -> void:
 	var controls_margin: MarginContainer = _add_margin_container(controls_panel, 10, 8, 10, 8)
 	var controls_row: HBoxContainer = HBoxContainer.new()
 	controls_row.name = "ControlsRow"
+	controls_row.alignment = BoxContainer.ALIGNMENT_END
 	controls_row.add_theme_constant_override("separation", 10)
 	controls_margin.add_child(controls_row)
 
 	var back_button: Button = _make_button("Back to Farm", Vector2(150.0, 44.0))
 	back_button.pressed.connect(_on_back_to_farm_pressed)
-	select_abandoned_market_button = _make_button("Select Abandoned Market", Vector2(230.0, 44.0))
-	select_abandoned_market_button.pressed.connect(_on_select_abandoned_market_pressed)
 	continue_button = _make_button("Continue", Vector2(130.0, 44.0))
 	continue_button.pressed.connect(_on_continue_pressed)
 	controls_row.add_child(back_button)
-	controls_row.add_child(select_abandoned_market_button)
 	controls_row.add_child(continue_button)
 
 	status_toast = TOAST_MESSAGE_SCENE.instantiate() as ToastMessage
@@ -140,9 +146,9 @@ func _build_ui() -> void:
 		status_toast.anchor_top = 1.0
 		status_toast.anchor_bottom = 1.0
 		status_toast.offset_left = -220.0
-		status_toast.offset_top = -86.0
+		status_toast.offset_top = -128.0
 		status_toast.offset_right = 220.0
-		status_toast.offset_bottom = -36.0
+		status_toast.offset_bottom = -78.0
 		add_child(status_toast)
 
 	UIEffects.play_panel_entrance(header_panel)
@@ -222,10 +228,6 @@ func _on_back_to_farm_pressed() -> void:
 func _on_destination_card_action_pressed(destination_id: String) -> void:
 	if destination_id == DESTINATION_ABANDONED_MARKET:
 		_select_destination(destination_id)
-
-
-func _on_select_abandoned_market_pressed() -> void:
-	_select_destination(DESTINATION_ABANDONED_MARKET)
 
 
 func _select_destination(destination_id: String) -> void:

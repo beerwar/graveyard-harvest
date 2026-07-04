@@ -32,7 +32,6 @@ func set_card_data(new_card_id: String, title: String, subtitle: String, state_t
 
 func set_selected(is_selected: bool) -> void:
 	selection_bar.visible = is_selected
-	scale = Vector2(1.01, 1.01) if is_selected else Vector2.ONE
 
 
 func _on_action_button_pressed() -> void:

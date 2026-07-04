@@ -34,14 +34,10 @@ static func play_panel_entrance(panel: Control) -> void:
 	if not is_instance_valid(panel):
 		return
 
-	var target_position: Vector2 = panel.position
-	panel.position = target_position + Vector2(0.0, 12.0)
 	panel.modulate.a = 0.0
 
 	var tween: Tween = panel.create_tween()
-	tween.set_parallel(true)
-	tween.tween_property(panel, "position", target_position, PANEL_DURATION).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
-	tween.tween_property(panel, "modulate:a", 1.0, PANEL_DURATION)
+	tween.tween_property(panel, "modulate:a", 1.0, PANEL_DURATION).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 
 
 static func play_toast(toast: Control, visible_duration: float = 1.4) -> void:
