@@ -79,6 +79,8 @@ var zombie_counts: Dictionary = {}
 var farm_plot_states: Dictionary = {}
 var selected_destination_id: String = ""
 var selected_squad: Dictionary = {}
+var active_raid_squad: Dictionary = {}
+var raid_in_progress: bool = false
 
 
 func _ready() -> void:
@@ -95,6 +97,7 @@ func reset_new_game() -> void:
 	clear_all_farm_plots()
 	selected_destination_id = ""
 	reset_selected_squad()
+	clear_active_raid()
 
 
 func get_plot_key(grid_position: Vector2i) -> String:
@@ -176,6 +179,65 @@ func remove_from_squad(zombie_id: String) -> bool:
 
 	selected_squad[zombie_id] = selected_count - 1
 	return true
+
+
+func can_begin_selected_raid() -> bool:
+	if raid_in_progress:
+		return false
+
+	if selected_destination_id != "abandoned_market":
+		return false
+
+	var squad_size: int = get_total_selected_squad_size()
+	if squad_size < 1 or squad_size > 5:
+		return false
+
+	for zombie_id in ZOMBIE_ORDER:
+		var selected_count: int = get_selected_squad_count(zombie_id)
+		if selected_count < 0:
+			return false
+
+		if selected_count > get_zombie_count(zombie_id):
+			return false
+
+	return true
+
+
+func begin_selected_raid() -> bool:
+	if not can_begin_selected_raid():
+		return false
+
+	var deployed_squad: Dictionary = {}
+	for zombie_id in ZOMBIE_ORDER:
+		deployed_squad[zombie_id] = get_selected_squad_count(zombie_id)
+
+	for zombie_id in ZOMBIE_ORDER:
+		var selected_count: int = int(deployed_squad.get(zombie_id, 0))
+		if selected_count > get_zombie_count(zombie_id):
+			return false
+
+	active_raid_squad.clear()
+	for zombie_id in ZOMBIE_ORDER:
+		var deployed_count: int = int(deployed_squad.get(zombie_id, 0))
+		active_raid_squad[zombie_id] = deployed_count
+		if deployed_count > 0:
+			zombie_counts[zombie_id] = get_zombie_count(zombie_id) - deployed_count
+
+	raid_in_progress = true
+	reset_selected_squad()
+	return true
+
+
+func finish_active_raid() -> void:
+	clear_active_raid()
+	selected_destination_id = ""
+
+
+func clear_active_raid() -> void:
+	active_raid_squad.clear()
+	for zombie_id in ZOMBIE_ORDER:
+		active_raid_squad[zombie_id] = 0
+	raid_in_progress = false
 
 
 func get_seed_count(crop_id: String) -> int:

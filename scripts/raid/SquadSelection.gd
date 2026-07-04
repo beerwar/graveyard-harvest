@@ -1,6 +1,7 @@
 extends Control
 
 const MAP_SCENE := "res://scenes/map/InvasionMap.tscn"
+const RAID_SCENE := "res://scenes/raid/Raid.tscn"
 const RESOURCE_PILL_SCENE := preload("res://scenes/ui/ResourcePill.tscn")
 const PRIMARY_BUTTON_SCENE := preload("res://scenes/ui/PrimaryButton.tscn")
 const TOAST_MESSAGE_SCENE := preload("res://scenes/ui/ToastMessage.tscn")
@@ -316,8 +317,17 @@ func _on_clear_squad_pressed() -> void:
 
 
 func _on_start_raid_pressed() -> void:
-	if GameState.get_total_selected_squad_size() > 0 and status_toast != null:
-		status_toast.show_message("Raid scene coming next.")
+	if start_raid_button == null or start_raid_button.disabled:
+		return
+
+	start_raid_button.disabled = true
+	if not GameState.begin_selected_raid():
+		if status_toast != null:
+			status_toast.show_message("The squad is not ready.")
+		_update_ui()
+		return
+
+	SceneTransition.change_scene(RAID_SCENE)
 
 
 func _update_ui() -> void:
