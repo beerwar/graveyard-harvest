@@ -253,9 +253,11 @@ func _build_grid() -> void:
 
 	for row in range(GRID_ROWS):
 		for column in range(GRID_COLUMNS):
-			var tile = farm_tile_scene.instantiate()
-			if not tile.has_signal("clicked") or not tile.has_method("plant") or not tile.has_method("harvest"):
+			var tile_node: Node = farm_tile_scene.instantiate()
+			var tile: FarmTile = tile_node as FarmTile
+			if tile == null:
 				push_error("Farm tile scene must use the expected tile script.")
+				tile_node.queue_free()
 				continue
 
 			tile.grid_position = Vector2i(column, row)
@@ -265,20 +267,51 @@ func _build_grid() -> void:
 			)
 			tile.clicked.connect(_on_tile_clicked)
 			farm_grid.add_child(tile)
+			_restore_tile_from_state(tile)
 
 
-func _on_tile_clicked(tile) -> void:
+func _restore_tile_from_state(tile: FarmTile) -> void:
+	var plot_state: Dictionary = GameState.get_farm_plot_state(tile.grid_position)
+	if plot_state.is_empty():
+		return
+
+	var restored_crop_id: String = str(plot_state.get("crop_id", ""))
+	var restored_growth_time: float = float(plot_state.get("growth_time", 0.0))
+	var planted_at_unix_time: float = float(plot_state.get("planted_at_unix_time", 0.0))
+	if restored_crop_id == "" or restored_growth_time <= 0.0 or planted_at_unix_time <= 0.0:
+		GameState.clear_farm_plot(tile.grid_position)
+		return
+
+	var current_unix_time: float = float(Time.get_unix_time_from_system())
+	var restored_growth_elapsed: float = maxf(0.0, current_unix_time - planted_at_unix_time)
+	tile.restore_crop(restored_crop_id, restored_growth_time, restored_growth_elapsed)
+
+
+func _on_tile_clicked(tile: FarmTile) -> void:
 	if tile.is_empty():
-		if GameState.get_seed_count(GameState.selected_crop_id) <= 0:
+		var crop_id: String = GameState.selected_crop_id
+		var growth_time: float = GameState.get_crop_growth_time(crop_id)
+		if GameState.get_seed_count(crop_id) <= 0:
 			return
 
-		if tile.plant(GameState.selected_crop_id, GameState.get_crop_growth_time(GameState.selected_crop_id)):
-			GameState.spend_seed(GameState.selected_crop_id)
-			_update_ui()
+		if not tile.plant(crop_id, growth_time):
+			return
+
+		if not GameState.plant_farm_plot(tile.grid_position, crop_id, growth_time):
+			tile.reset_crop()
+			return
+
+		if not GameState.spend_seed(crop_id):
+			GameState.clear_farm_plot(tile.grid_position)
+			tile.reset_crop()
+			return
+
+		_update_ui()
 	elif tile.is_ready():
 		var harvested_crop_id: String = tile.harvest()
 		if harvested_crop_id != "":
 			GameState.harvest_crop(harvested_crop_id)
+			GameState.clear_farm_plot(tile.grid_position)
 			_update_ui()
 
 

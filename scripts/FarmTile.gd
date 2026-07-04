@@ -13,11 +13,11 @@ enum CropState { EMPTY, GROWING, READY }
 
 @onready var click_area: Area2D = $ClickArea
 
-var grid_position := Vector2i.ZERO
-var crop_state := CropState.EMPTY
-var crop_id := ""
-var growth_time := DEFAULT_GROW_TIME
-var growth_elapsed := 0.0
+var grid_position: Vector2i = Vector2i.ZERO
+var crop_state: CropState = CropState.EMPTY
+var crop_id: String = ""
+var growth_time: float = DEFAULT_GROW_TIME
+var growth_elapsed: float = 0.0
 
 
 func _ready() -> void:
@@ -62,6 +62,22 @@ func reset_crop() -> void:
 	growth_time = DEFAULT_GROW_TIME
 	growth_elapsed = 0.0
 	set_process(false)
+	queue_redraw()
+
+
+func restore_crop(restored_crop_id: String, restored_growth_time: float, restored_growth_elapsed: float) -> void:
+	crop_id = restored_crop_id
+	growth_time = maxf(0.1, restored_growth_time)
+	growth_elapsed = clampf(restored_growth_elapsed, 0.0, growth_time)
+
+	if growth_elapsed >= growth_time:
+		growth_elapsed = growth_time
+		crop_state = CropState.READY
+		set_process(false)
+	else:
+		crop_state = CropState.GROWING
+		set_process(true)
+
 	queue_redraw()
 
 

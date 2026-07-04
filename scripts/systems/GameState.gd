@@ -76,6 +76,7 @@ var selected_zombie_id: String = ZOMBIE_FARMHAND
 var seed_counts: Dictionary = {}
 var harvested_crop_counts: Dictionary = {}
 var zombie_counts: Dictionary = {}
+var farm_plot_states: Dictionary = {}
 
 
 func _ready() -> void:
@@ -89,6 +90,44 @@ func reset_new_game() -> void:
 	_reset_seed_counts()
 	_reset_harvested_crop_counts()
 	_reset_zombie_counts()
+	clear_all_farm_plots()
+
+
+func get_plot_key(grid_position: Vector2i) -> String:
+	return "%d,%d" % [grid_position.x, grid_position.y]
+
+
+func plant_farm_plot(grid_position: Vector2i, crop_id: String, growth_time: float) -> bool:
+	if crop_id == "" or growth_time <= 0.0:
+		return false
+
+	var plot_key: String = get_plot_key(grid_position)
+	if farm_plot_states.has(plot_key):
+		return false
+
+	farm_plot_states[plot_key] = {
+		"crop_id": crop_id,
+		"planted_at_unix_time": float(Time.get_unix_time_from_system()),
+		"growth_time": growth_time,
+	}
+	return true
+
+
+func get_farm_plot_state(grid_position: Vector2i) -> Dictionary:
+	var plot_key: String = get_plot_key(grid_position)
+	var plot_state: Variant = farm_plot_states.get(plot_key, {})
+	if not plot_state is Dictionary:
+		return {}
+
+	return (plot_state as Dictionary).duplicate(true)
+
+
+func clear_farm_plot(grid_position: Vector2i) -> void:
+	farm_plot_states.erase(get_plot_key(grid_position))
+
+
+func clear_all_farm_plots() -> void:
+	farm_plot_states.clear()
 
 
 func get_seed_count(crop_id: String) -> int:
