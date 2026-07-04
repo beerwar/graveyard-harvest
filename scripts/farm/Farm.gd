@@ -4,20 +4,39 @@ const GRID_COLUMNS := 10
 const GRID_ROWS := 6
 const TILE_SIZE := Vector2(64.0, 64.0)
 const TILE_GAP := 4.0
-const GRID_ORIGIN := Vector2(60.0, 350.0)
+const GRID_ORIGIN := Vector2(62.0, 340.0)
 const WORLD_MAP_SCENE := "res://scenes/map/InvasionMap.tscn"
+const RESOURCE_PILL_SCENE := preload("res://scenes/ui/ResourcePill.tscn")
+const PRIMARY_BUTTON_SCENE := preload("res://scenes/ui/PrimaryButton.tscn")
+const TOAST_MESSAGE_SCENE := preload("res://scenes/ui/ToastMessage.tscn")
+const COIN_ACCENT_COLOR := Color(0.93, 0.57, 0.18)
+const SEED_ACCENT_COLORS: Dictionary = {
+	"rotroot": Color(0.58, 0.25, 0.53),
+	"moon_melon": Color(0.43, 0.62, 0.96),
+	"bone_berry": Color(0.88, 0.86, 0.68),
+}
+const STORAGE_ACCENT_COLORS: Dictionary = {
+	"rotroot": Color(0.76, 0.36, 0.67),
+	"moon_melon": Color(0.72, 0.82, 1.0),
+	"bone_berry": Color(0.95, 0.89, 0.56),
+}
+const ZOMBIE_ACCENT_COLORS: Dictionary = {
+	"farmhand": Color(0.42, 0.72, 0.34),
+	"sprinter": Color(0.62, 0.90, 0.48),
+	"brute": Color(0.24, 0.52, 0.25),
+}
 
 @export var farm_tile_scene: PackedScene
 
 @onready var farm_grid: Node2D = $FarmGrid
 
-var seed_labels: Dictionary = {}
+var coins_pill: ResourcePill
+var seed_pills: Dictionary = {}
 var seed_shop_buttons: Dictionary = {}
-var crop_storage_labels: Dictionary = {}
-var zombie_count_labels: Dictionary = {}
+var crop_storage_pills: Dictionary = {}
+var zombie_count_pills: Dictionary = {}
 var raise_zombie_buttons: Dictionary = {}
-var coins_label: Label
-var status_label: Label
+var status_toast: ToastMessage
 var crop_select: OptionButton
 var zombie_select: OptionButton
 var new_game_button: Button
@@ -33,11 +52,11 @@ func _ready() -> void:
 
 func _draw() -> void:
 	var viewport_size: Vector2 = get_viewport_rect().size
-	var farm_size := Vector2(
+	var farm_size: Vector2 = Vector2(
 		GRID_COLUMNS * TILE_SIZE.x + (GRID_COLUMNS - 1) * TILE_GAP,
 		GRID_ROWS * TILE_SIZE.y + (GRID_ROWS - 1) * TILE_GAP
 	)
-	var farm_bounds := Rect2(GRID_ORIGIN - Vector2(10.0, 10.0), farm_size + Vector2(20.0, 20.0))
+	var farm_bounds: Rect2 = Rect2(GRID_ORIGIN - Vector2(10.0, 10.0), farm_size + Vector2(20.0, 20.0))
 
 	draw_rect(Rect2(Vector2.ZERO, viewport_size), Color(0.06, 0.08, 0.07), true)
 	draw_rect(farm_bounds, Color(0.12, 0.15, 0.11), true)
@@ -45,126 +64,177 @@ func _draw() -> void:
 
 
 func _build_ui() -> void:
-	var ui_layer := CanvasLayer.new()
+	var ui_layer: CanvasLayer = CanvasLayer.new()
 	ui_layer.name = "UI"
 	add_child(ui_layer)
 
-	var margin := MarginContainer.new()
-	margin.name = "MarginContainer"
-	margin.anchor_right = 1.0
-	margin.offset_left = 16.0
-	margin.offset_top = 16.0
-	margin.offset_right = -16.0
-	margin.offset_bottom = 280.0
-	ui_layer.add_child(margin)
+	var main_margin: MarginContainer = MarginContainer.new()
+	main_margin.name = "FarmScreenMargin"
+	main_margin.anchor_right = 1.0
+	main_margin.offset_left = 16.0
+	main_margin.offset_top = 12.0
+	main_margin.offset_right = -16.0
+	main_margin.offset_bottom = 334.0
+	ui_layer.add_child(main_margin)
 
-	var ui_column := VBoxContainer.new()
-	ui_column.name = "UIColumn"
-	ui_column.add_theme_constant_override("separation", 4)
-	margin.add_child(ui_column)
+	var screen_column: VBoxContainer = VBoxContainer.new()
+	screen_column.name = "FarmScreenColumn"
+	screen_column.add_theme_constant_override("separation", 10)
+	main_margin.add_child(screen_column)
 
-	var stats_row := HBoxContainer.new()
-	stats_row.name = "StatsRow"
-	stats_row.add_theme_constant_override("separation", 12)
-	ui_column.add_child(stats_row)
+	var resource_panel: PanelContainer = _make_panel("TopResourceBar", Vector2(0.0, 112.0))
+	screen_column.add_child(resource_panel)
+	var resource_margin: MarginContainer = _add_margin_container(resource_panel, 10, 8, 10, 8)
+	var resource_grid: GridContainer = GridContainer.new()
+	resource_grid.name = "ResourceGrid"
+	resource_grid.columns = 4
+	resource_grid.add_theme_constant_override("h_separation", 8)
+	resource_grid.add_theme_constant_override("v_separation", 8)
+	resource_margin.add_child(resource_grid)
 
-	coins_label = _make_stat_label(Vector2(125.0, 28.0), 20)
-	new_game_button = _make_new_game_button()
-	world_map_button = _make_world_map_button()
-	stats_row.add_child(coins_label)
-	stats_row.add_child(new_game_button)
-	stats_row.add_child(world_map_button)
-
-	var seed_row := HBoxContainer.new()
-	seed_row.name = "SeedRow"
-	seed_row.add_theme_constant_override("separation", 14)
-	ui_column.add_child(seed_row)
-
+	coins_pill = _add_resource_pill(resource_grid, "Coins", GameState.coins, COIN_ACCENT_COLOR, Vector2(178.0, 44.0))
 	for crop_id in GameState.CROP_ORDER:
-		var seed_label := _make_stat_label(Vector2(230.0, 26.0), 18)
-		seed_labels[crop_id] = seed_label
-		seed_row.add_child(seed_label)
-
-	var crop_storage_row := HBoxContainer.new()
-	crop_storage_row.name = "CropStorageRow"
-	crop_storage_row.add_theme_constant_override("separation", 14)
-	ui_column.add_child(crop_storage_row)
-
+		seed_pills[crop_id] = _add_resource_pill(resource_grid, "%s Seeds" % GameState.get_crop_display_name(crop_id), GameState.get_seed_count(crop_id), _get_seed_accent_color(crop_id), Vector2(178.0, 44.0))
 	for crop_id in GameState.CROP_ORDER:
-		var crop_storage_label := _make_stat_label(Vector2(180.0, 26.0), 18)
-		crop_storage_labels[crop_id] = crop_storage_label
-		crop_storage_row.add_child(crop_storage_label)
+		crop_storage_pills[crop_id] = _add_resource_pill(resource_grid, GameState.get_crop_display_name(crop_id), GameState.get_harvested_crop_count(crop_id), _get_storage_accent_color(crop_id), Vector2(178.0, 44.0))
 
-	var action_row := HBoxContainer.new()
-	action_row.name = "ActionRow"
-	action_row.add_theme_constant_override("separation", 8)
-	ui_column.add_child(action_row)
+	var controls_row: HBoxContainer = HBoxContainer.new()
+	controls_row.name = "FarmControlsRow"
+	controls_row.add_theme_constant_override("separation", 10)
+	screen_column.add_child(controls_row)
 
+	var crop_panel: PanelContainer = _make_panel("CropControlsPanel", Vector2(0.0, 200.0))
+	crop_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	controls_row.add_child(crop_panel)
+	var crop_column: VBoxContainer = _add_panel_column(crop_panel)
+	crop_column.add_child(_make_section_label("Crop Controls"))
 	crop_select = _make_crop_select()
-	action_row.add_child(crop_select)
+	crop_column.add_child(crop_select)
+	var seed_shop_grid: GridContainer = GridContainer.new()
+	seed_shop_grid.name = "SeedShopGrid"
+	seed_shop_grid.columns = 2
+	seed_shop_grid.add_theme_constant_override("h_separation", 8)
+	seed_shop_grid.add_theme_constant_override("v_separation", 8)
+	crop_column.add_child(seed_shop_grid)
 	for crop_id in GameState.CROP_ORDER:
-		var seed_shop_button := _make_seed_shop_button(crop_id)
+		var seed_shop_button: Button = _make_seed_shop_button(crop_id)
 		seed_shop_buttons[crop_id] = seed_shop_button
-		action_row.add_child(seed_shop_button)
+		seed_shop_grid.add_child(seed_shop_button)
 
-	var nursery_panel := PanelContainer.new()
-	nursery_panel.name = "ZombieNurseryPanel"
-	ui_column.add_child(nursery_panel)
-
-	var nursery_column := VBoxContainer.new()
-	nursery_column.name = "NurseryColumn"
-	nursery_column.add_theme_constant_override("separation", 4)
-	nursery_panel.add_child(nursery_column)
-
-	var nursery_header_row := HBoxContainer.new()
-	nursery_header_row.name = "NurseryHeaderRow"
-	nursery_header_row.add_theme_constant_override("separation", 8)
-	nursery_column.add_child(nursery_header_row)
-
-	var nursery_label := _make_stat_label(Vector2(135.0, 30.0), 16)
-	nursery_label.text = "Zombie Nursery"
+	var nursery_panel: PanelContainer = _make_panel("ZombieNurseryPanel", Vector2(0.0, 200.0))
+	nursery_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	controls_row.add_child(nursery_panel)
+	var nursery_column: VBoxContainer = _add_panel_column(nursery_panel)
+	nursery_column.add_child(_make_section_label("Zombie Nursery"))
 	zombie_select = _make_zombie_select()
-	nursery_header_row.add_child(nursery_label)
-	nursery_header_row.add_child(zombie_select)
+	nursery_column.add_child(zombie_select)
 
-	var zombie_count_row := HBoxContainer.new()
+	var zombie_count_row: HBoxContainer = HBoxContainer.new()
 	zombie_count_row.name = "ZombieCountRow"
 	zombie_count_row.add_theme_constant_override("separation", 8)
 	nursery_column.add_child(zombie_count_row)
-
 	for zombie_id in GameState.ZOMBIE_ORDER:
-		var zombie_count_label := _make_stat_label(Vector2(150.0, 26.0), 16)
-		zombie_count_labels[zombie_id] = zombie_count_label
-		zombie_count_row.add_child(zombie_count_label)
+		zombie_count_pills[zombie_id] = _add_resource_pill(zombie_count_row, GameState.get_zombie_count_name(zombie_id), GameState.get_zombie_count(zombie_id), _get_zombie_accent_color(zombie_id), Vector2(116.0, 44.0))
 
-	var zombie_raise_row := HBoxContainer.new()
+	var zombie_raise_row: HBoxContainer = HBoxContainer.new()
 	zombie_raise_row.name = "ZombieRaiseRow"
 	zombie_raise_row.add_theme_constant_override("separation", 8)
 	nursery_column.add_child(zombie_raise_row)
-
 	for zombie_id in GameState.ZOMBIE_ORDER:
-		var raise_button := _make_raise_zombie_button(zombie_id)
+		var raise_button: Button = _make_raise_zombie_button(zombie_id)
 		raise_zombie_buttons[zombie_id] = raise_button
 		zombie_raise_row.add_child(raise_button)
 
-	status_label = _make_status_label()
-	ui_layer.add_child(status_label)
+	var bottom_bar: PanelContainer = _make_panel("BottomNavigationBar", Vector2(0.0, 56.0))
+	bottom_bar.anchor_left = 0.0
+	bottom_bar.anchor_right = 1.0
+	bottom_bar.anchor_top = 1.0
+	bottom_bar.anchor_bottom = 1.0
+	bottom_bar.offset_left = 16.0
+	bottom_bar.offset_top = -68.0
+	bottom_bar.offset_right = -16.0
+	bottom_bar.offset_bottom = -12.0
+	ui_layer.add_child(bottom_bar)
+
+	var bottom_margin: MarginContainer = _add_margin_container(bottom_bar, 10, 6, 10, 6)
+	var bottom_row: HBoxContainer = HBoxContainer.new()
+	bottom_row.name = "BottomNavRow"
+	bottom_row.alignment = BoxContainer.ALIGNMENT_END
+	bottom_row.add_theme_constant_override("separation", 10)
+	bottom_margin.add_child(bottom_row)
+	new_game_button = _make_new_game_button()
+	world_map_button = _make_world_map_button()
+	bottom_row.add_child(new_game_button)
+	bottom_row.add_child(world_map_button)
+
+	status_toast = TOAST_MESSAGE_SCENE.instantiate() as ToastMessage
+	if status_toast != null:
+		status_toast.anchor_left = 0.5
+		status_toast.anchor_right = 0.5
+		status_toast.offset_left = -220.0
+		status_toast.offset_top = 286.0
+		status_toast.offset_right = 220.0
+		status_toast.offset_bottom = 336.0
+		ui_layer.add_child(status_toast)
+
+	UIEffects.play_panel_entrance(resource_panel)
+	UIEffects.play_panel_entrance(crop_panel)
+	UIEffects.play_panel_entrance(nursery_panel)
+	UIEffects.play_panel_entrance(bottom_bar)
 
 
-func _make_stat_label(minimum_size: Vector2 = Vector2(150.0, 32.0), font_size: int = 24) -> Label:
-	var label := Label.new()
-	label.custom_minimum_size = minimum_size
-	label.add_theme_color_override("font_color", Color(0.93, 0.88, 0.72))
-	label.add_theme_font_size_override("font_size", font_size)
+func _make_panel(panel_name: String, minimum_size: Vector2) -> PanelContainer:
+	var panel: PanelContainer = PanelContainer.new()
+	panel.name = panel_name
+	panel.custom_minimum_size = minimum_size
+	return panel
+
+
+func _add_margin_container(parent: Control, left: int, top: int, right: int, bottom: int) -> MarginContainer:
+	var margin: MarginContainer = MarginContainer.new()
+	margin.name = "ContentMargin"
+	margin.add_theme_constant_override("margin_left", left)
+	margin.add_theme_constant_override("margin_top", top)
+	margin.add_theme_constant_override("margin_right", right)
+	margin.add_theme_constant_override("margin_bottom", bottom)
+	parent.add_child(margin)
+	return margin
+
+
+func _add_panel_column(panel: PanelContainer) -> VBoxContainer:
+	var margin: MarginContainer = _add_margin_container(panel, 12, 10, 12, 10)
+	var column: VBoxContainer = VBoxContainer.new()
+	column.name = "PanelColumn"
+	column.add_theme_constant_override("separation", 8)
+	margin.add_child(column)
+	return column
+
+
+func _make_section_label(text: String) -> Label:
+	var label: Label = Label.new()
+	label.custom_minimum_size = Vector2(0.0, 24.0)
+	label.text = text
 	return label
 
 
+func _add_resource_pill(parent: Container, resource_name: String, amount: int, accent_color: Color, minimum_size: Vector2) -> ResourcePill:
+	var pill: ResourcePill = RESOURCE_PILL_SCENE.instantiate() as ResourcePill
+	if pill == null:
+		push_error("Unable to instantiate ResourcePill.")
+		return null
+
+	pill.custom_minimum_size = minimum_size
+	parent.add_child(pill)
+	pill.set_resource(resource_name, amount, accent_color)
+	return pill
+
+
 func _make_crop_select() -> OptionButton:
-	var option_button := OptionButton.new()
+	var option_button: OptionButton = OptionButton.new()
 	option_button.name = "CropSelect"
-	option_button.custom_minimum_size = Vector2(135.0, 36.0)
+	option_button.custom_minimum_size = Vector2(220.0, 44.0)
 	option_button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	option_button.add_theme_font_size_override("font_size", 16)
+	UIEffects.bind_button(option_button)
 	for crop_id in GameState.CROP_ORDER:
 		option_button.add_item(GameState.get_crop_display_name(crop_id))
 	option_button.select(GameState.CROP_ORDER.find(GameState.selected_crop_id))
@@ -173,11 +243,11 @@ func _make_crop_select() -> OptionButton:
 
 
 func _make_zombie_select() -> OptionButton:
-	var option_button := OptionButton.new()
+	var option_button: OptionButton = OptionButton.new()
 	option_button.name = "ZombieSelect"
-	option_button.custom_minimum_size = Vector2(170.0, 34.0)
+	option_button.custom_minimum_size = Vector2(260.0, 44.0)
 	option_button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	option_button.add_theme_font_size_override("font_size", 15)
+	UIEffects.bind_button(option_button)
 	for zombie_id in GameState.ZOMBIE_ORDER:
 		option_button.add_item(GameState.get_zombie_display_name(zombie_id))
 	option_button.select(GameState.ZOMBIE_ORDER.find(GameState.selected_zombie_id))
@@ -186,64 +256,65 @@ func _make_zombie_select() -> OptionButton:
 
 
 func _make_seed_shop_button(crop_id: String) -> Button:
-	var button := Button.new()
+	var button: Button = _make_button("Buy %s (%d)" % [GameState.get_crop_display_name(crop_id), GameState.get_crop_seed_cost(crop_id)], Vector2(164.0, 44.0))
 	button.name = "%sSeedButton" % GameState.get_crop_display_name(crop_id).replace(" ", "")
-	button.text = "Buy %s (%d)" % [GameState.get_crop_display_name(crop_id), GameState.get_crop_seed_cost(crop_id)]
-	button.custom_minimum_size = Vector2(135.0, 36.0)
-	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	button.add_theme_font_size_override("font_size", 13)
 	button.pressed.connect(_on_seed_shop_button_pressed.bind(crop_id))
 	return button
 
 
 func _make_raise_zombie_button(zombie_id: String) -> Button:
-	var button := Button.new()
-	button.name = "Raise%sButton" % GameState.get_zombie_short_name(zombie_id)
-	button.text = "Raise %s (%dc + %d %s)" % [
-		GameState.get_zombie_short_name(zombie_id),
+	var button_text: String = "Raise %s" % GameState.get_zombie_short_name(zombie_id)
+	var tooltip_text: String = "Costs %d coins and %d %s." % [
 		GameState.get_zombie_coin_cost(zombie_id),
 		GameState.get_zombie_crop_cost(zombie_id),
 		GameState.get_crop_display_name(GameState.get_zombie_crop_cost_id(zombie_id)),
 	]
-	button.custom_minimum_size = Vector2(220.0, 34.0)
-	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	button.add_theme_font_size_override("font_size", 13)
+	var button: Button = _make_button(button_text, Vector2(118.0, 44.0))
+	button.name = "Raise%sButton" % GameState.get_zombie_short_name(zombie_id)
+	button.tooltip_text = tooltip_text
 	button.pressed.connect(_on_raise_zombie_button_pressed.bind(zombie_id))
 	return button
 
 
 func _make_new_game_button() -> Button:
-	var button := Button.new()
+	var button: Button = _make_button("New Game", Vector2(130.0, 44.0))
 	button.name = "NewGameButton"
-	button.text = "New Game"
-	button.custom_minimum_size = Vector2(120.0, 34.0)
-	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	button.add_theme_font_size_override("font_size", 16)
 	button.pressed.connect(_on_new_game_button_pressed)
 	return button
 
 
 func _make_world_map_button() -> Button:
-	var button := Button.new()
+	var button: Button = _make_button("World Map", Vector2(140.0, 44.0))
 	button.name = "WorldMapButton"
-	button.text = "World Map"
-	button.custom_minimum_size = Vector2(135.0, 34.0)
-	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	button.add_theme_font_size_override("font_size", 16)
 	button.pressed.connect(_on_world_map_button_pressed)
 	return button
 
 
-func _make_status_label() -> Label:
-	var label := _make_stat_label(Vector2(400.0, 28.0), 20)
-	label.name = "StatusLabel"
-	label.anchor_right = 1.0
-	label.offset_left = 16.0
-	label.offset_top = 292.0
-	label.offset_right = -16.0
-	label.offset_bottom = 324.0
-	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	return label
+func _make_button(text: String, minimum_size: Vector2) -> Button:
+	var button: Button = PRIMARY_BUTTON_SCENE.instantiate() as Button
+	if button == null:
+		button = Button.new()
+
+	button.text = text
+	button.custom_minimum_size = Vector2(minimum_size.x, maxf(minimum_size.y, 44.0))
+	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	UIEffects.bind_button(button)
+	return button
+
+
+func _get_seed_accent_color(crop_id: String) -> Color:
+	var accent_color: Color = SEED_ACCENT_COLORS.get(crop_id, Color(0.58, 0.38, 0.88))
+	return accent_color
+
+
+func _get_storage_accent_color(crop_id: String) -> Color:
+	var accent_color: Color = STORAGE_ACCENT_COLORS.get(crop_id, Color(0.87, 0.54, 0.17))
+	return accent_color
+
+
+func _get_zombie_accent_color(zombie_id: String) -> Color:
+	var accent_color: Color = ZOMBIE_ACCENT_COLORS.get(zombie_id, Color(0.42, 0.72, 0.34))
+	return accent_color
 
 
 func _build_grid() -> void:
@@ -354,7 +425,7 @@ func _on_new_game_button_pressed() -> void:
 
 
 func _on_world_map_button_pressed() -> void:
-	get_tree().change_scene_to_file(WORLD_MAP_SCENE)
+	SceneTransition.change_scene(WORLD_MAP_SCENE)
 
 
 func _reset_all_crops() -> void:
@@ -364,32 +435,33 @@ func _reset_all_crops() -> void:
 
 
 func _set_status_message(message: String) -> void:
-	if status_label != null:
-		status_label.text = message
+	if status_toast != null:
+		status_toast.show_message(message)
 
 
 func _update_ui() -> void:
-	coins_label.text = "Coins: %d" % GameState.coins
+	if coins_pill != null:
+		coins_pill.set_resource("Coins", GameState.coins, COIN_ACCENT_COLOR)
 
 	for crop_id in GameState.CROP_ORDER:
-		var seed_label := seed_labels.get(crop_id) as Label
-		if seed_label != null:
-			seed_label.text = "%s Seeds: %d" % [GameState.get_crop_display_name(crop_id), GameState.get_seed_count(crop_id)]
+		var seed_pill: ResourcePill = seed_pills.get(crop_id) as ResourcePill
+		if seed_pill != null:
+			seed_pill.set_resource("%s Seeds" % GameState.get_crop_display_name(crop_id), GameState.get_seed_count(crop_id), _get_seed_accent_color(crop_id))
 
-		var crop_storage_label := crop_storage_labels.get(crop_id) as Label
-		if crop_storage_label != null:
-			crop_storage_label.text = "%s: %d" % [GameState.get_crop_display_name(crop_id), GameState.get_harvested_crop_count(crop_id)]
+		var crop_storage_pill: ResourcePill = crop_storage_pills.get(crop_id) as ResourcePill
+		if crop_storage_pill != null:
+			crop_storage_pill.set_resource(GameState.get_crop_display_name(crop_id), GameState.get_harvested_crop_count(crop_id), _get_storage_accent_color(crop_id))
 
-		var seed_shop_button := seed_shop_buttons.get(crop_id) as Button
+		var seed_shop_button: Button = seed_shop_buttons.get(crop_id) as Button
 		if seed_shop_button != null:
 			seed_shop_button.disabled = GameState.coins < GameState.get_crop_seed_cost(crop_id)
 
 	for zombie_id in GameState.ZOMBIE_ORDER:
-		var zombie_count_label := zombie_count_labels.get(zombie_id) as Label
-		if zombie_count_label != null:
-			zombie_count_label.text = "%s: %d" % [GameState.get_zombie_count_name(zombie_id), GameState.get_zombie_count(zombie_id)]
+		var zombie_count_pill: ResourcePill = zombie_count_pills.get(zombie_id) as ResourcePill
+		if zombie_count_pill != null:
+			zombie_count_pill.set_resource(GameState.get_zombie_count_name(zombie_id), GameState.get_zombie_count(zombie_id), _get_zombie_accent_color(zombie_id))
 
-		var raise_button := raise_zombie_buttons.get(zombie_id) as Button
+		var raise_button: Button = raise_zombie_buttons.get(zombie_id) as Button
 		if raise_button != null:
 			raise_button.disabled = not GameState.can_raise_zombie(zombie_id)
 

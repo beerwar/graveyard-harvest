@@ -1,0 +1,9 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/PrimaryButton.gd" id="1_primary"]
+
+[node name="PrimaryButton" type="Button"]
+custom_minimum_size = Vector2(140, 44)
+mouse_default_cursor_shape = 2
+text = "Button"
+script = ExtResource("1_primary")
