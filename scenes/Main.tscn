@@ -3,16 +3,16 @@
 [ext_resource type="Script" path="res://scripts/Main.gd" id="1_main"]
 [ext_resource type="PackedScene" path="res://scenes/FarmTile.tscn" id="2_tile"]
 [ext_resource type="PackedScene" path="res://scenes/Enemy.tscn" id="3_enemy"]
-[ext_resource type="PackedScene" path="res://scenes/ZombieDefender.tscn" id="4_defender"]
+[ext_resource type="PackedScene" path="res://scenes/RaidZombie.tscn" id="4_raid_zombie"]
 
 [node name="Main" type="Node2D"]
 script = ExtResource("1_main")
 farm_tile_scene = ExtResource("2_tile")
 enemy_scene = ExtResource("3_enemy")
-raised_zombie_scene = ExtResource("4_defender")
+raid_zombie_scene = ExtResource("4_raid_zombie")
 
 [node name="FarmGrid" type="Node2D" parent="."]
 
 [node name="Enemies" type="Node2D" parent="."]
 
-[node name="RaisedZombies" type="Node2D" parent="."]
+[node name="RaidZombies" type="Node2D" parent="."]

@@ -4,13 +4,15 @@ const GRID_COLUMNS := 10
 const GRID_ROWS := 6
 const TILE_SIZE := Vector2(64.0, 64.0)
 const TILE_GAP := 4.0
-const GRID_ORIGIN := Vector2(60.0, 220.0)
+const GRID_ORIGIN := Vector2(60.0, 280.0)
 const DAY_DURATION := 60.0
 const NIGHT_DURATION := 30.0
 const ENEMY_SPAWN_INTERVAL := 3.0
 const BASE_STARTING_HEALTH := 10
 const BASE_X := 36.0
 const RAISED_ZOMBIE_COST := 20
+const BASIC_ZOMBIE_ATTACK_DAMAGE := 1
+const RAID_ZOMBIE_START_X := 54.0
 const CROP_ROTROOT := "rotroot"
 const CROP_MOON_MELON := "moon_melon"
 const CROP_BONE_BERRY := "bone_berry"
@@ -43,25 +45,25 @@ enum Phase { DAY, NIGHT }
 
 @export var farm_tile_scene: PackedScene
 @export var enemy_scene: PackedScene
-@export var raised_zombie_scene: PackedScene
+@export var raid_zombie_scene: PackedScene
 
 @onready var farm_grid: Node2D = $FarmGrid
 @onready var enemies: Node2D = $Enemies
-@onready var raised_zombies: Node2D = $RaisedZombies
+@onready var raid_zombies: Node2D = $RaidZombies
 
 var current_phase := Phase.DAY
 var coins := 0
 var base_health := BASE_STARTING_HEALTH
+var basic_zombies := 0
 var is_game_over := false
-var is_raising_zombie := false
 var auto_cycle_enabled := true
 var selected_crop_id := CROP_ROTROOT
 var seed_counts := {}
 var seed_labels := {}
 var seed_shop_buttons := {}
-var raised_zombie_tiles := {}
 var coins_label: Label
 var base_health_label: Label
+var basic_zombies_label: Label
 var phase_label: Label
 var phase_timer_label: Label
 var status_label: Label
@@ -69,6 +71,7 @@ var game_over_panel: VBoxContainer
 var game_over_label: Label
 var crop_select: OptionButton
 var raise_zombie_button: Button
+var send_zombie_button: Button
 var toggle_phase_button: Button
 var auto_cycle_button: Button
 var restart_button: Button
@@ -124,7 +127,7 @@ func _build_ui() -> void:
 	margin.offset_left = 16.0
 	margin.offset_top = 16.0
 	margin.offset_right = -16.0
-	margin.offset_bottom = 172.0
+	margin.offset_bottom = 232.0
 	ui_layer.add_child(margin)
 
 	var ui_column := VBoxContainer.new()
@@ -162,13 +165,30 @@ func _build_ui() -> void:
 	ui_column.add_child(action_row)
 
 	crop_select = _make_crop_select()
-	raise_zombie_button = _make_raise_zombie_button()
 	action_row.add_child(crop_select)
 	for crop_id in CROP_ORDER:
 		var seed_shop_button := _make_seed_shop_button(crop_id)
 		seed_shop_buttons[crop_id] = seed_shop_button
 		action_row.add_child(seed_shop_button)
-	action_row.add_child(raise_zombie_button)
+
+	var nursery_panel := PanelContainer.new()
+	nursery_panel.name = "ZombieNurseryPanel"
+	ui_column.add_child(nursery_panel)
+
+	var nursery_row := HBoxContainer.new()
+	nursery_row.name = "NurseryRow"
+	nursery_row.add_theme_constant_override("separation", 8)
+	nursery_panel.add_child(nursery_row)
+
+	var nursery_label := _make_stat_label(Vector2(125.0, 30.0), 16)
+	nursery_label.text = "Zombie Nursery"
+	basic_zombies_label = _make_stat_label(Vector2(165.0, 30.0), 16)
+	raise_zombie_button = _make_raise_zombie_button()
+	send_zombie_button = _make_send_zombie_button()
+	nursery_row.add_child(nursery_label)
+	nursery_row.add_child(basic_zombies_label)
+	nursery_row.add_child(raise_zombie_button)
+	nursery_row.add_child(send_zombie_button)
 
 	var debug_panel := PanelContainer.new()
 	debug_panel.name = "DebugBetaPanel"
@@ -230,11 +250,21 @@ func _make_raise_zombie_button() -> Button:
 	var button := Button.new()
 	button.name = "RaiseZombieButton"
 	button.text = "Raise Zombie (20)"
-	button.toggle_mode = true
 	button.custom_minimum_size = Vector2(180.0, 36.0)
 	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	button.add_theme_font_size_override("font_size", 18)
-	button.toggled.connect(_on_raise_zombie_button_toggled)
+	button.pressed.connect(_on_raise_zombie_button_pressed)
+	return button
+
+
+func _make_send_zombie_button() -> Button:
+	var button := Button.new()
+	button.name = "SendZombieButton"
+	button.text = "Send Zombie"
+	button.custom_minimum_size = Vector2(150.0, 36.0)
+	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	button.add_theme_font_size_override("font_size", 18)
+	button.pressed.connect(_on_send_zombie_button_pressed)
 	return button
 
 
@@ -277,9 +307,9 @@ func _make_status_label() -> Label:
 	label.name = "StatusLabel"
 	label.anchor_right = 1.0
 	label.offset_left = 16.0
-	label.offset_top = 172.0
+	label.offset_top = 232.0
 	label.offset_right = -16.0
-	label.offset_bottom = 204.0
+	label.offset_bottom = 264.0
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	return label
 
@@ -393,6 +423,7 @@ func _start_phase(phase: int, show_retreat_message := false) -> void:
 		_start_enemy_waves()
 	else:
 		_stop_enemy_waves()
+		_clear_all_raid_zombies()
 		if show_retreat_message:
 			_retreat_all_enemies()
 			_set_status_message("The raiders retreated!")
@@ -400,6 +431,7 @@ func _start_phase(phase: int, show_retreat_message := false) -> void:
 			_set_status_message("")
 	_apply_phase_visuals()
 	_update_phase_ui()
+	_update_ui()
 
 
 func _apply_phase_visuals() -> void:
@@ -408,7 +440,6 @@ func _apply_phase_visuals() -> void:
 	else:
 		farm_grid.modulate = Color.WHITE
 
-	_set_raised_zombies_beta_combat_active(current_phase == Phase.NIGHT)
 	queue_redraw()
 
 
@@ -468,6 +499,7 @@ func _spawn_enemy() -> void:
 	enemy.reached_base.connect(_on_enemy_reached_base)
 	enemy.add_to_group("enemies")
 	enemies.add_child(enemy)
+	_update_ui()
 
 
 func _on_enemy_reached_base(_enemy) -> void:
@@ -484,13 +516,6 @@ func _on_enemy_reached_base(_enemy) -> void:
 
 func _on_tile_clicked(tile) -> void:
 	if is_game_over:
-		return
-
-	if is_raising_zombie:
-		_try_raise_zombie(tile)
-		return
-
-	if raised_zombie_tiles.has(tile.grid_position):
 		return
 
 	if tile.is_empty():
@@ -545,68 +570,96 @@ func _on_auto_cycle_button_toggled(pressed: bool) -> void:
 	_update_ui()
 
 
-func _on_raise_zombie_button_toggled(pressed: bool) -> void:
-	if is_game_over:
-		_set_raise_zombie_mode(false)
-		return
-
-	if pressed and coins < RAISED_ZOMBIE_COST:
-		_set_raise_zombie_mode(false)
-		return
-
-	_set_raise_zombie_mode(pressed)
-
-
-func _try_raise_zombie(tile) -> void:
-	# Raised zombies are farm units. Their current auto-combat is beta-only scaffolding.
+func _on_raise_zombie_button_pressed() -> void:
 	if is_game_over or coins < RAISED_ZOMBIE_COST:
-		_set_raise_zombie_mode(false)
-		_update_ui()
-		return
-
-	if not _is_valid_raised_zombie_tile(tile):
-		return
-
-	if raised_zombie_scene == null:
-		push_error("Raised zombie scene is not assigned.")
-		_set_raise_zombie_mode(false)
-		return
-
-	var raised_zombie = raised_zombie_scene.instantiate()
-	if not raised_zombie.has_method("configure") or not raised_zombie.has_method("set_beta_combat_enabled"):
-		push_error("Raised zombie scene must use the expected raised zombie script.")
-		raised_zombie.queue_free()
-		_set_raise_zombie_mode(false)
 		return
 
 	coins -= RAISED_ZOMBIE_COST
-	raised_zombie_tiles[tile.grid_position] = raised_zombie
-	raised_zombie.position = tile.position + TILE_SIZE * 0.5
-	raised_zombie.configure(enemies)
-	raised_zombie.set_beta_combat_enabled(current_phase == Phase.NIGHT)
-	raised_zombies.add_child(raised_zombie)
-	_set_raise_zombie_mode(false)
+	basic_zombies += 1
+	_set_status_message("A Basic Zombie joined the nursery.")
 	_update_ui()
 
 
-func _is_valid_raised_zombie_tile(tile) -> bool:
-	return tile.is_empty() and not raised_zombie_tiles.has(tile.grid_position)
-
-
-func _set_raise_zombie_mode(active: bool) -> void:
-	is_raising_zombie = active and not is_game_over
-	if raise_zombie_button == null:
+func _on_send_zombie_button_pressed() -> void:
+	if is_game_over or current_phase != Phase.NIGHT or basic_zombies <= 0:
 		return
 
-	raise_zombie_button.set_pressed_no_signal(is_raising_zombie)
-	raise_zombie_button.text = "Choose Farm Tile" if is_raising_zombie else "Raise Zombie (20)"
+	var target: Node2D = _get_random_attackable_enemy()
+	if target == null:
+		return
+
+	if not _spawn_raid_zombie(target):
+		return
+
+	basic_zombies -= 1
+	_set_status_message("A Basic Zombie is joining the raid!")
+	_update_ui()
 
 
-func _set_raised_zombies_beta_combat_active(active: bool) -> void:
-	# Temporary beta combat toggle. A later raid/army system can replace this call site.
-	for raised_zombie in raised_zombies.get_children():
-		if raised_zombie.has_method("set_beta_combat_enabled"):
-			raised_zombie.set_beta_combat_enabled(active)
+func _spawn_raid_zombie(target: Node2D) -> bool:
+	if raid_zombie_scene == null:
+		push_error("Raid zombie scene is not assigned.")
+		return false
+
+	var raid_zombie := raid_zombie_scene.instantiate() as Node2D
+	if raid_zombie == null or not raid_zombie.has_method("configure"):
+		push_error("Raid zombie scene must use the expected raid zombie script.")
+		if raid_zombie != null:
+			raid_zombie.queue_free()
+		return false
+
+	if not raid_zombie.has_signal("attack_landed") or not raid_zombie.has_signal("returned_to_nursery"):
+		push_error("Raid zombie scene must provide the expected raid zombie signals.")
+		raid_zombie.queue_free()
+		return false
+
+	var start_position: Vector2 = _get_raid_zombie_start_position(target.global_position.y)
+	raid_zombies.add_child(raid_zombie)
+	raid_zombie.global_position = start_position
+	raid_zombie.add_to_group("raid_zombies")
+	raid_zombie.connect("attack_landed", Callable(self, "_on_raid_zombie_attack_landed"))
+	raid_zombie.connect("returned_to_nursery", Callable(self, "_on_raid_zombie_returned"))
+	raid_zombie.call("configure", enemies, target, start_position, BASIC_ZOMBIE_ATTACK_DAMAGE)
+	return true
+
+
+func _get_raid_zombie_start_position(target_y: float) -> Vector2:
+	var farm_top: float = GRID_ORIGIN.y + TILE_SIZE.y * 0.5
+	var farm_bottom: float = GRID_ORIGIN.y + (GRID_ROWS - 1) * (TILE_SIZE.y + TILE_GAP) + TILE_SIZE.y * 0.5
+	return Vector2(RAID_ZOMBIE_START_X, clampf(target_y, farm_top, farm_bottom))
+
+
+func _on_raid_zombie_attack_landed() -> void:
+	_set_status_message("The zombie struck a raider!")
+	_update_ui()
+
+
+func _on_raid_zombie_returned() -> void:
+	_set_status_message("The zombie returned to the nursery.")
+	_update_ui()
+
+
+func _get_random_attackable_enemy() -> Node2D:
+	var attackable_enemies: Array[Node2D] = []
+	for enemy in enemies.get_children():
+		var enemy_node := enemy as Node2D
+		if enemy_node != null and not enemy_node.is_queued_for_deletion() and enemy_node.has_method("take_damage"):
+			attackable_enemies.append(enemy_node)
+
+	if attackable_enemies.is_empty():
+		return null
+
+	var random_index: int = randi() % attackable_enemies.size()
+	return attackable_enemies[random_index]
+
+
+func _has_attackable_enemy() -> bool:
+	for enemy in enemies.get_children():
+		var enemy_node := enemy as Node2D
+		if enemy_node != null and not enemy_node.is_queued_for_deletion() and enemy_node.has_method("take_damage"):
+			return true
+
+	return false
 
 
 func _sync_phase_timer_pause() -> void:
@@ -622,11 +675,10 @@ func _enter_game_over() -> void:
 
 	is_game_over = true
 	_stop_enemy_waves()
+	_clear_all_raid_zombies()
 	if phase_timer != null:
 		phase_timer.stop()
 	_sync_phase_timer_pause()
-	_set_raise_zombie_mode(false)
-	_set_raised_zombies_beta_combat_active(false)
 	_set_status_message("")
 	game_over_panel.visible = true
 	_update_ui()
@@ -641,13 +693,12 @@ func _reset_game() -> void:
 	is_game_over = false
 	auto_cycle_enabled = true
 	coins = 0
+	basic_zombies = 0
 	selected_crop_id = CROP_ROTROOT
 	_reset_seed_counts()
 	base_health = BASE_STARTING_HEALTH
-	raised_zombie_tiles.clear()
-	_set_raise_zombie_mode(false)
 	_clear_all_enemies()
-	_clear_all_raised_zombies()
+	_clear_all_raid_zombies()
 	_reset_all_crops()
 	_set_status_message("")
 	game_over_panel.visible = false
@@ -660,16 +711,18 @@ func _clear_all_enemies() -> void:
 	for enemy in enemies.get_children():
 		enemies.remove_child(enemy)
 		enemy.queue_free()
+	_update_ui()
 
 
 func _retreat_all_enemies() -> void:
 	_clear_all_enemies()
 
 
-func _clear_all_raised_zombies() -> void:
-	for raised_zombie in raised_zombies.get_children():
-		raised_zombies.remove_child(raised_zombie)
-		raised_zombie.queue_free()
+func _clear_all_raid_zombies() -> void:
+	for raid_zombie in raid_zombies.get_children():
+		raid_zombies.remove_child(raid_zombie)
+		raid_zombie.queue_free()
+	_update_ui()
 
 
 func _reset_all_crops() -> void:
@@ -684,11 +737,11 @@ func _set_status_message(message: String) -> void:
 
 
 func _update_ui() -> void:
-	if is_raising_zombie and coins < RAISED_ZOMBIE_COST:
-		_set_raise_zombie_mode(false)
-
 	coins_label.text = "Coins: %d" % coins
 	base_health_label.text = "Base Health: %d" % base_health
+	if basic_zombies_label != null:
+		basic_zombies_label.text = "Basic Zombies: %d" % basic_zombies
+
 	for crop_id in CROP_ORDER:
 		var seed_label := seed_labels.get(crop_id) as Label
 		if seed_label != null:
@@ -702,7 +755,11 @@ func _update_ui() -> void:
 		crop_select.disabled = is_game_over
 		crop_select.select(CROP_ORDER.find(selected_crop_id))
 
-	raise_zombie_button.disabled = is_game_over or (coins < RAISED_ZOMBIE_COST and not is_raising_zombie)
+	if raise_zombie_button != null:
+		raise_zombie_button.disabled = is_game_over or coins < RAISED_ZOMBIE_COST
+	if send_zombie_button != null:
+		send_zombie_button.visible = current_phase == Phase.NIGHT and not is_game_over
+		send_zombie_button.disabled = is_game_over or current_phase != Phase.NIGHT or basic_zombies <= 0 or not _has_attackable_enemy()
 	if toggle_phase_button != null:
 		toggle_phase_button.disabled = is_game_over
 	if auto_cycle_button != null:
