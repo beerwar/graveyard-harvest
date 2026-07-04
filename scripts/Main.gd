@@ -11,75 +11,6 @@ const ENEMY_SPAWN_INTERVAL := 3.0
 const BASE_STARTING_HEALTH := 10
 const BASE_X := 36.0
 const RAID_ZOMBIE_START_X := 54.0
-const CROP_ROTROOT := "rotroot"
-const CROP_MOON_MELON := "moon_melon"
-const CROP_BONE_BERRY := "bone_berry"
-const ZOMBIE_FARMHAND := "farmhand"
-const ZOMBIE_SPRINTER := "sprinter"
-const ZOMBIE_BRUTE := "brute"
-const CROP_ORDER := [CROP_ROTROOT, CROP_MOON_MELON, CROP_BONE_BERRY]
-const ZOMBIE_ORDER := [ZOMBIE_FARMHAND, ZOMBIE_SPRINTER, ZOMBIE_BRUTE]
-const CROP_DATA := {
-	"rotroot": {
-		"display_name": "Rotroot",
-		"growth_time": 8.0,
-		"harvest_value": 3,
-		"seed_cost": 2,
-		"starting_seeds": 10,
-	},
-	"moon_melon": {
-		"display_name": "Moon Melon",
-		"growth_time": 15.0,
-		"harvest_value": 8,
-		"seed_cost": 5,
-		"starting_seeds": 3,
-	},
-	"bone_berry": {
-		"display_name": "Bone Berry",
-		"growth_time": 25.0,
-		"harvest_value": 15,
-		"seed_cost": 10,
-		"starting_seeds": 1,
-	},
-}
-const ZOMBIE_DATA := {
-	"farmhand": {
-		"display_name": "Farmhand Zombie",
-		"short_name": "Farmhand",
-		"count_name": "Farmhands",
-		"coin_cost": 10,
-		"crop_cost_id": CROP_ROTROOT,
-		"crop_cost": 2,
-		"health": 4,
-		"damage": 1,
-		"move_speed": 125.0,
-		"attack_cooldown": 0.7,
-	},
-	"sprinter": {
-		"display_name": "Sprinter Zombie",
-		"short_name": "Sprinter",
-		"count_name": "Sprinters",
-		"coin_cost": 15,
-		"crop_cost_id": CROP_MOON_MELON,
-		"crop_cost": 1,
-		"health": 2,
-		"damage": 1,
-		"move_speed": 185.0,
-		"attack_cooldown": 0.4,
-	},
-	"brute": {
-		"display_name": "Brute Zombie",
-		"short_name": "Brute",
-		"count_name": "Brutes",
-		"coin_cost": 25,
-		"crop_cost_id": CROP_BONE_BERRY,
-		"crop_cost": 1,
-		"health": 8,
-		"damage": 2,
-		"move_speed": 80.0,
-		"attack_cooldown": 1.1,
-	},
-}
 
 enum Phase { DAY, NIGHT }
 
@@ -92,15 +23,9 @@ enum Phase { DAY, NIGHT }
 @onready var raid_zombies: Node2D = $RaidZombies
 
 var current_phase: Phase = Phase.DAY
-var coins := 0
 var base_health := BASE_STARTING_HEALTH
 var is_game_over := false
 var auto_cycle_enabled := true
-var selected_crop_id := CROP_ROTROOT
-var selected_zombie_id := ZOMBIE_FARMHAND
-var seed_counts := {}
-var harvested_crop_counts := {}
-var zombie_counts := {}
 var seed_labels := {}
 var seed_shop_buttons := {}
 var crop_storage_labels := {}
@@ -126,9 +51,6 @@ var enemy_spawn_timer: Timer
 
 func _ready() -> void:
 	randomize()
-	_reset_seed_counts()
-	_reset_harvested_crop_counts()
-	_reset_zombie_counts()
 	_build_ui()
 	_build_grid()
 	_build_phase_timer()
@@ -201,7 +123,7 @@ func _build_ui() -> void:
 	seed_row.add_theme_constant_override("separation", 14)
 	ui_column.add_child(seed_row)
 
-	for crop_id in CROP_ORDER:
+	for crop_id in GameState.CROP_ORDER:
 		var seed_label := _make_stat_label(Vector2(230.0, 26.0), 18)
 		seed_labels[crop_id] = seed_label
 		seed_row.add_child(seed_label)
@@ -211,7 +133,7 @@ func _build_ui() -> void:
 	crop_storage_row.add_theme_constant_override("separation", 14)
 	ui_column.add_child(crop_storage_row)
 
-	for crop_id in CROP_ORDER:
+	for crop_id in GameState.CROP_ORDER:
 		var crop_storage_label := _make_stat_label(Vector2(180.0, 26.0), 18)
 		crop_storage_labels[crop_id] = crop_storage_label
 		crop_storage_row.add_child(crop_storage_label)
@@ -223,7 +145,7 @@ func _build_ui() -> void:
 
 	crop_select = _make_crop_select()
 	action_row.add_child(crop_select)
-	for crop_id in CROP_ORDER:
+	for crop_id in GameState.CROP_ORDER:
 		var seed_shop_button := _make_seed_shop_button(crop_id)
 		seed_shop_buttons[crop_id] = seed_shop_button
 		action_row.add_child(seed_shop_button)
@@ -255,7 +177,7 @@ func _build_ui() -> void:
 	zombie_count_row.add_theme_constant_override("separation", 8)
 	nursery_column.add_child(zombie_count_row)
 
-	for zombie_id in ZOMBIE_ORDER:
+	for zombie_id in GameState.ZOMBIE_ORDER:
 		var zombie_count_label := _make_stat_label(Vector2(150.0, 26.0), 16)
 		zombie_count_labels[zombie_id] = zombie_count_label
 		zombie_count_row.add_child(zombie_count_label)
@@ -265,7 +187,7 @@ func _build_ui() -> void:
 	zombie_raise_row.add_theme_constant_override("separation", 8)
 	nursery_column.add_child(zombie_raise_row)
 
-	for zombie_id in ZOMBIE_ORDER:
+	for zombie_id in GameState.ZOMBIE_ORDER:
 		var raise_button := _make_raise_zombie_button(zombie_id)
 		raise_zombie_buttons[zombie_id] = raise_button
 		zombie_raise_row.add_child(raise_button)
@@ -308,9 +230,9 @@ func _make_crop_select() -> OptionButton:
 	option_button.custom_minimum_size = Vector2(135.0, 36.0)
 	option_button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	option_button.add_theme_font_size_override("font_size", 16)
-	for crop_id in CROP_ORDER:
+	for crop_id in GameState.CROP_ORDER:
 		option_button.add_item(_get_crop_display_name(crop_id))
-	option_button.select(CROP_ORDER.find(selected_crop_id))
+	option_button.select(GameState.CROP_ORDER.find(GameState.selected_crop_id))
 	option_button.item_selected.connect(_on_crop_selected)
 	return option_button
 
@@ -321,9 +243,9 @@ func _make_zombie_select() -> OptionButton:
 	option_button.custom_minimum_size = Vector2(170.0, 34.0)
 	option_button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	option_button.add_theme_font_size_override("font_size", 15)
-	for zombie_id in ZOMBIE_ORDER:
+	for zombie_id in GameState.ZOMBIE_ORDER:
 		option_button.add_item(_get_zombie_display_name(zombie_id))
-	option_button.select(ZOMBIE_ORDER.find(selected_zombie_id))
+	option_button.select(GameState.ZOMBIE_ORDER.find(GameState.selected_zombie_id))
 	option_button.item_selected.connect(_on_zombie_selected)
 	return option_button
 
@@ -437,94 +359,76 @@ func _make_game_over_panel() -> VBoxContainer:
 	return panel
 
 
-func _reset_seed_counts() -> void:
-	seed_counts.clear()
-	for crop_id in CROP_ORDER:
-		seed_counts[crop_id] = _get_crop_starting_seeds(crop_id)
-
-
-func _reset_harvested_crop_counts() -> void:
-	harvested_crop_counts.clear()
-	for crop_id in CROP_ORDER:
-		harvested_crop_counts[crop_id] = 0
-
-
-func _reset_zombie_counts() -> void:
-	zombie_counts.clear()
-	for zombie_id in ZOMBIE_ORDER:
-		zombie_counts[zombie_id] = 0
-
-
 func _get_seed_count(crop_id: String) -> int:
-	return int(seed_counts.get(crop_id, 0))
+	return GameState.get_seed_count(crop_id)
 
 
 func _get_harvested_crop_count(crop_id: String) -> int:
-	return int(harvested_crop_counts.get(crop_id, 0))
+	return GameState.get_harvested_crop_count(crop_id)
 
 
 func _get_zombie_count(zombie_id: String) -> int:
-	return int(zombie_counts.get(zombie_id, 0))
+	return GameState.get_zombie_count(zombie_id)
 
 
 func _get_crop_display_name(crop_id: String) -> String:
-	return str(CROP_DATA[crop_id]["display_name"])
+	return GameState.get_crop_display_name(crop_id)
 
 
 func _get_crop_growth_time(crop_id: String) -> float:
-	return float(CROP_DATA[crop_id]["growth_time"])
+	return GameState.get_crop_growth_time(crop_id)
 
 
 func _get_crop_harvest_value(crop_id: String) -> int:
-	return int(CROP_DATA[crop_id]["harvest_value"])
+	return GameState.get_crop_harvest_value(crop_id)
 
 
 func _get_crop_seed_cost(crop_id: String) -> int:
-	return int(CROP_DATA[crop_id]["seed_cost"])
+	return GameState.get_crop_seed_cost(crop_id)
 
 
 func _get_crop_starting_seeds(crop_id: String) -> int:
-	return int(CROP_DATA[crop_id]["starting_seeds"])
+	return GameState.get_crop_starting_seeds(crop_id)
 
 
 func _get_zombie_display_name(zombie_id: String) -> String:
-	return str(ZOMBIE_DATA[zombie_id]["display_name"])
+	return GameState.get_zombie_display_name(zombie_id)
 
 
 func _get_zombie_short_name(zombie_id: String) -> String:
-	return str(ZOMBIE_DATA[zombie_id]["short_name"])
+	return GameState.get_zombie_short_name(zombie_id)
 
 
 func _get_zombie_count_name(zombie_id: String) -> String:
-	return str(ZOMBIE_DATA[zombie_id]["count_name"])
+	return GameState.get_zombie_count_name(zombie_id)
 
 
 func _get_zombie_coin_cost(zombie_id: String) -> int:
-	return int(ZOMBIE_DATA[zombie_id]["coin_cost"])
+	return GameState.get_zombie_coin_cost(zombie_id)
 
 
 func _get_zombie_crop_cost_id(zombie_id: String) -> String:
-	return str(ZOMBIE_DATA[zombie_id]["crop_cost_id"])
+	return GameState.get_zombie_crop_cost_id(zombie_id)
 
 
 func _get_zombie_crop_cost(zombie_id: String) -> int:
-	return int(ZOMBIE_DATA[zombie_id]["crop_cost"])
+	return GameState.get_zombie_crop_cost(zombie_id)
 
 
 func _get_zombie_health(zombie_id: String) -> int:
-	return int(ZOMBIE_DATA[zombie_id]["health"])
+	return GameState.get_zombie_health(zombie_id)
 
 
 func _get_zombie_damage(zombie_id: String) -> int:
-	return int(ZOMBIE_DATA[zombie_id]["damage"])
+	return GameState.get_zombie_damage(zombie_id)
 
 
 func _get_zombie_move_speed(zombie_id: String) -> float:
-	return float(ZOMBIE_DATA[zombie_id]["move_speed"])
+	return GameState.get_zombie_move_speed(zombie_id)
 
 
 func _get_zombie_attack_cooldown(zombie_id: String) -> float:
-	return float(ZOMBIE_DATA[zombie_id]["attack_cooldown"])
+	return GameState.get_zombie_attack_cooldown(zombie_id)
 
 
 func _build_grid() -> void:
@@ -683,42 +587,38 @@ func _on_tile_clicked(tile) -> void:
 		return
 
 	if tile.is_empty():
-		if _get_seed_count(selected_crop_id) <= 0:
+		if _get_seed_count(GameState.selected_crop_id) <= 0:
 			return
 
-		if tile.plant(selected_crop_id, _get_crop_growth_time(selected_crop_id)):
-			seed_counts[selected_crop_id] = _get_seed_count(selected_crop_id) - 1
+		if tile.plant(GameState.selected_crop_id, _get_crop_growth_time(GameState.selected_crop_id)):
+			GameState.spend_seed(GameState.selected_crop_id)
 			_update_ui()
 	elif tile.is_ready():
 		var harvested_crop_id: String = tile.harvest()
 		if harvested_crop_id != "":
-			coins += _get_crop_harvest_value(harvested_crop_id)
-			harvested_crop_counts[harvested_crop_id] = _get_harvested_crop_count(harvested_crop_id) + 1
+			GameState.harvest_crop(harvested_crop_id)
 			_update_ui()
 
 
 func _on_crop_selected(index: int) -> void:
-	if index < 0 or index >= CROP_ORDER.size():
+	if index < 0 or index >= GameState.CROP_ORDER.size():
 		return
 
-	selected_crop_id = CROP_ORDER[index]
+	GameState.selected_crop_id = GameState.CROP_ORDER[index]
 
 
 func _on_zombie_selected(index: int) -> void:
-	if index < 0 or index >= ZOMBIE_ORDER.size():
+	if index < 0 or index >= GameState.ZOMBIE_ORDER.size():
 		return
 
-	selected_zombie_id = ZOMBIE_ORDER[index]
+	GameState.selected_zombie_id = GameState.ZOMBIE_ORDER[index]
 	_update_ui()
 
 
 func _on_seed_shop_button_pressed(crop_id: String) -> void:
-	var seed_cost := _get_crop_seed_cost(crop_id)
-	if is_game_over or coins < seed_cost:
+	if is_game_over or not GameState.buy_seed(crop_id):
 		return
 
-	coins -= seed_cost
-	seed_counts[crop_id] = _get_seed_count(crop_id) + 1
 	_update_ui()
 
 
@@ -744,36 +644,32 @@ func _on_auto_cycle_button_toggled(pressed: bool) -> void:
 
 
 func _on_raise_zombie_button_pressed(zombie_id: String) -> void:
-	if is_game_over or not _can_raise_zombie(zombie_id):
+	if is_game_over or not GameState.raise_zombie(zombie_id):
 		return
 
-	var crop_cost_id: String = _get_zombie_crop_cost_id(zombie_id)
-	coins -= _get_zombie_coin_cost(zombie_id)
-	harvested_crop_counts[crop_cost_id] = _get_harvested_crop_count(crop_cost_id) - _get_zombie_crop_cost(zombie_id)
-	zombie_counts[zombie_id] = _get_zombie_count(zombie_id) + 1
 	_set_status_message("%s joined the nursery." % _get_zombie_display_name(zombie_id))
 	_update_ui()
 
 
 func _on_send_zombie_button_pressed() -> void:
-	if is_game_over or current_phase != Phase.NIGHT or _get_zombie_count(selected_zombie_id) <= 0:
+	var zombie_id: String = GameState.selected_zombie_id
+	if is_game_over or current_phase != Phase.NIGHT or _get_zombie_count(zombie_id) <= 0:
 		return
 
 	var target: Node2D = _get_random_attackable_enemy()
 	if target == null:
 		return
 
-	if not _spawn_raid_zombie(target, selected_zombie_id):
+	if not _spawn_raid_zombie(target, zombie_id):
 		return
 
-	zombie_counts[selected_zombie_id] = _get_zombie_count(selected_zombie_id) - 1
-	_set_status_message("%s joined the raid!" % _get_zombie_display_name(selected_zombie_id))
+	GameState.remove_stored_zombie(zombie_id)
+	_set_status_message("%s joined the raid!" % _get_zombie_display_name(zombie_id))
 	_update_ui()
 
 
 func _can_raise_zombie(zombie_id: String) -> bool:
-	var crop_cost_id: String = _get_zombie_crop_cost_id(zombie_id)
-	return coins >= _get_zombie_coin_cost(zombie_id) and _get_harvested_crop_count(crop_cost_id) >= _get_zombie_crop_cost(zombie_id)
+	return GameState.can_raise_zombie(zombie_id)
 
 
 func _spawn_raid_zombie(target: Node2D, zombie_id: String) -> bool:
@@ -838,7 +734,7 @@ func _on_raid_zombie_returned(raid_zombie_id: int) -> void:
 	if raid_zombie_restore_pending.has(raid_zombie_id):
 		var zombie_id: String = str(raid_zombie_restore_pending[raid_zombie_id])
 		raid_zombie_restore_pending.erase(raid_zombie_id)
-		zombie_counts[zombie_id] = _get_zombie_count(zombie_id) + 1
+		GameState.restore_zombie(zombie_id)
 		_set_status_message("%s returned safely." % _get_zombie_display_name(zombie_id))
 	_update_ui()
 
@@ -903,12 +799,7 @@ func _on_restart_button_pressed() -> void:
 func _reset_game() -> void:
 	is_game_over = false
 	auto_cycle_enabled = true
-	coins = 0
-	selected_crop_id = CROP_ROTROOT
-	selected_zombie_id = ZOMBIE_FARMHAND
-	_reset_seed_counts()
-	_reset_harvested_crop_counts()
-	_reset_zombie_counts()
+	GameState.reset_new_game()
 	base_health = BASE_STARTING_HEALTH
 	_clear_all_enemies()
 	_clear_all_raid_zombies()
@@ -969,10 +860,10 @@ func _set_status_message(message: String) -> void:
 
 
 func _update_ui() -> void:
-	coins_label.text = "Coins: %d" % coins
+	coins_label.text = "Coins: %d" % GameState.coins
 	base_health_label.text = "Base Health: %d" % base_health
 
-	for crop_id in CROP_ORDER:
+	for crop_id in GameState.CROP_ORDER:
 		var seed_label := seed_labels.get(crop_id) as Label
 		if seed_label != null:
 			seed_label.text = "%s Seeds: %d" % [_get_crop_display_name(crop_id), _get_seed_count(crop_id)]
@@ -983,9 +874,9 @@ func _update_ui() -> void:
 
 		var seed_shop_button := seed_shop_buttons.get(crop_id) as Button
 		if seed_shop_button != null:
-			seed_shop_button.disabled = is_game_over or coins < _get_crop_seed_cost(crop_id)
+			seed_shop_button.disabled = is_game_over or GameState.coins < _get_crop_seed_cost(crop_id)
 
-	for zombie_id in ZOMBIE_ORDER:
+	for zombie_id in GameState.ZOMBIE_ORDER:
 		var zombie_count_label := zombie_count_labels.get(zombie_id) as Label
 		if zombie_count_label != null:
 			zombie_count_label.text = "%s: %d" % [_get_zombie_count_name(zombie_id), _get_zombie_count(zombie_id)]
@@ -996,14 +887,14 @@ func _update_ui() -> void:
 
 	if crop_select != null:
 		crop_select.disabled = is_game_over
-		crop_select.select(CROP_ORDER.find(selected_crop_id))
+		crop_select.select(GameState.CROP_ORDER.find(GameState.selected_crop_id))
 
 	if zombie_select != null:
 		zombie_select.disabled = is_game_over
-		zombie_select.select(ZOMBIE_ORDER.find(selected_zombie_id))
+		zombie_select.select(GameState.ZOMBIE_ORDER.find(GameState.selected_zombie_id))
 	if send_zombie_button != null:
 		send_zombie_button.visible = current_phase == Phase.NIGHT and not is_game_over
-		send_zombie_button.disabled = is_game_over or current_phase != Phase.NIGHT or _get_zombie_count(selected_zombie_id) <= 0 or not _has_attackable_enemy()
+		send_zombie_button.disabled = is_game_over or current_phase != Phase.NIGHT or _get_zombie_count(GameState.selected_zombie_id) <= 0 or not _has_attackable_enemy()
 	if toggle_phase_button != null:
 		toggle_phase_button.disabled = is_game_over
 	if auto_cycle_button != null:
