@@ -1,13 +1,16 @@
 extends Node2D
 
 signal attack_landed
+signal returning_to_nursery
 signal returned_to_nursery
 
-enum State { ADVANCING, ATTACKING, RETURNING }
+enum State { ADVANCING, ATTACKING, COOLDOWN, RETURNING }
 
 @export var move_speed: float = 125.0
 @export var attack_distance: float = 20.0
 @export var attack_duration: float = 0.28
+@export var attack_cooldown_duration: float = 0.7
+@export var no_target_return_delay: float = 1.5
 
 var enemy_container: Node
 var target_enemy: Node2D
@@ -15,7 +18,11 @@ var home_position: Vector2
 var attack_damage: int = 1
 var state: int = State.ADVANCING
 var attack_timer: float = 0.0
+var attack_cooldown_timer: float = 0.0
+var no_target_timer: float = 0.0
 var has_dealt_damage: bool = false
+var has_announced_return: bool = false
+var has_emitted_return: bool = false
 var bob_time: float = 0.0
 
 
@@ -26,8 +33,16 @@ func configure(target_enemy_container: Node, initial_target: Node2D, return_posi
 	attack_damage = damage
 	state = State.ADVANCING
 	attack_timer = 0.0
+	attack_cooldown_timer = 0.0
+	no_target_timer = 0.0
 	has_dealt_damage = false
+	has_announced_return = false
+	has_emitted_return = false
 	queue_redraw()
+
+
+func recall_to_nursery() -> void:
+	_start_return()
 
 
 func _process(delta: float) -> void:
@@ -38,6 +53,8 @@ func _process(delta: float) -> void:
 			_process_advancing(delta)
 		State.ATTACKING:
 			_process_attacking(delta)
+		State.COOLDOWN:
+			_process_cooldown(delta)
 		State.RETURNING:
 			_process_returning(delta)
 
@@ -49,9 +66,10 @@ func _process_advancing(delta: float) -> void:
 		target_enemy = _find_attackable_target()
 
 	if target_enemy == null:
-		_start_return()
+		_wait_for_target_or_return(delta)
 		return
 
+	no_target_timer = 0.0
 	global_position = global_position.move_toward(target_enemy.global_position, move_speed * delta)
 	if global_position.distance_to(target_enemy.global_position) <= attack_distance:
 		_start_attack()
@@ -59,6 +77,16 @@ func _process_advancing(delta: float) -> void:
 
 func _process_attacking(delta: float) -> void:
 	attack_timer = maxf(0.0, attack_timer - delta)
+	if not _is_attackable_target(target_enemy):
+		target_enemy = _find_attackable_target()
+		if target_enemy == null:
+			_wait_for_target_or_return(delta)
+			return
+
+		if global_position.distance_to(target_enemy.global_position) > attack_distance:
+			state = State.ADVANCING
+			return
+
 	if not has_dealt_damage:
 		has_dealt_damage = true
 		if _is_attackable_target(target_enemy):
@@ -66,12 +94,33 @@ func _process_attacking(delta: float) -> void:
 			attack_landed.emit()
 
 	if attack_timer <= 0.0:
-		_start_return()
+		_start_cooldown()
+
+
+func _process_cooldown(delta: float) -> void:
+	attack_cooldown_timer = maxf(0.0, attack_cooldown_timer - delta)
+	if not _is_attackable_target(target_enemy):
+		target_enemy = _find_attackable_target()
+
+	if target_enemy == null:
+		_wait_for_target_or_return(delta)
+		return
+
+	no_target_timer = 0.0
+	if global_position.distance_to(target_enemy.global_position) > attack_distance:
+		global_position = global_position.move_toward(target_enemy.global_position, move_speed * delta)
+
+	if attack_cooldown_timer <= 0.0:
+		if global_position.distance_to(target_enemy.global_position) <= attack_distance:
+			_start_attack()
+		else:
+			state = State.ADVANCING
 
 
 func _process_returning(delta: float) -> void:
 	global_position = global_position.move_toward(home_position, move_speed * delta)
-	if global_position.distance_to(home_position) <= 4.0:
+	if global_position.distance_to(home_position) <= 4.0 and not has_emitted_return:
+		has_emitted_return = true
 		returned_to_nursery.emit()
 		queue_free()
 
@@ -79,20 +128,46 @@ func _process_returning(delta: float) -> void:
 func _start_attack() -> void:
 	state = State.ATTACKING
 	attack_timer = attack_duration
+	attack_cooldown_timer = 0.0
 	has_dealt_damage = false
 
 
+func _start_cooldown() -> void:
+	state = State.COOLDOWN
+	attack_cooldown_timer = attack_cooldown_duration
+
+
 func _start_return() -> void:
+	if state == State.RETURNING:
+		return
+
 	state = State.RETURNING
 	target_enemy = null
 	attack_timer = 0.0
+	attack_cooldown_timer = 0.0
+	no_target_timer = 0.0
+	if not has_announced_return:
+		has_announced_return = true
+		returning_to_nursery.emit()
+
+
+func _wait_for_target_or_return(delta: float) -> void:
+	no_target_timer += delta
+	target_enemy = _find_attackable_target()
+	if target_enemy != null:
+		no_target_timer = 0.0
+		state = State.ADVANCING
+		return
+
+	if no_target_timer >= no_target_return_delay:
+		_start_return()
 
 
 func _find_attackable_target() -> Node2D:
 	if enemy_container == null:
 		return null
 
-	var closest_enemy: Node2D
+	var closest_enemy: Node2D = null
 	var closest_distance: float = INF
 	for enemy in enemy_container.get_children():
 		var enemy_node := enemy as Node2D
@@ -108,7 +183,7 @@ func _find_attackable_target() -> Node2D:
 
 
 func _is_attackable_target(candidate: Node2D) -> bool:
-	return candidate != null and not candidate.is_queued_for_deletion() and candidate.has_method("take_damage")
+	return candidate != null and is_instance_valid(candidate) and not candidate.is_queued_for_deletion() and candidate.has_method("take_damage")
 
 
 func _draw() -> void:

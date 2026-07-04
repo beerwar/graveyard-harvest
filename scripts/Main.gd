@@ -61,6 +61,7 @@ var selected_crop_id := CROP_ROTROOT
 var seed_counts := {}
 var seed_labels := {}
 var seed_shop_buttons := {}
+var raid_zombie_restore_pending: Dictionary = {}
 var coins_label: Label
 var base_health_label: Label
 var basic_zombies_label: Label
@@ -423,12 +424,18 @@ func _start_phase(phase: int, show_retreat_message := false) -> void:
 		_start_enemy_waves()
 	else:
 		_stop_enemy_waves()
-		_clear_all_raid_zombies()
+		var recalled_zombies: int = _recall_all_raid_zombies()
 		if show_retreat_message:
 			_retreat_all_enemies()
-			_set_status_message("The raiders retreated!")
+			if recalled_zombies > 0:
+				_set_status_message("The zombie is returning to the nursery.")
+			else:
+				_set_status_message("The raiders retreated!")
 		else:
-			_set_status_message("")
+			if recalled_zombies > 0:
+				_set_status_message("The zombie is returning to the nursery.")
+			else:
+				_set_status_message("")
 	_apply_phase_visuals()
 	_update_phase_ui()
 	_update_ui()
@@ -592,7 +599,7 @@ func _on_send_zombie_button_pressed() -> void:
 		return
 
 	basic_zombies -= 1
-	_set_status_message("A Basic Zombie is joining the raid!")
+	_set_status_message("A Basic Zombie joined the raid!")
 	_update_ui()
 
 
@@ -608,7 +615,7 @@ func _spawn_raid_zombie(target: Node2D) -> bool:
 			raid_zombie.queue_free()
 		return false
 
-	if not raid_zombie.has_signal("attack_landed") or not raid_zombie.has_signal("returned_to_nursery"):
+	if not raid_zombie.has_signal("attack_landed") or not raid_zombie.has_signal("returning_to_nursery") or not raid_zombie.has_signal("returned_to_nursery"):
 		push_error("Raid zombie scene must provide the expected raid zombie signals.")
 		raid_zombie.queue_free()
 		return false
@@ -617,8 +624,11 @@ func _spawn_raid_zombie(target: Node2D) -> bool:
 	raid_zombies.add_child(raid_zombie)
 	raid_zombie.global_position = start_position
 	raid_zombie.add_to_group("raid_zombies")
+	var raid_zombie_id: int = raid_zombie.get_instance_id()
+	raid_zombie_restore_pending[raid_zombie_id] = true
 	raid_zombie.connect("attack_landed", Callable(self, "_on_raid_zombie_attack_landed"))
-	raid_zombie.connect("returned_to_nursery", Callable(self, "_on_raid_zombie_returned"))
+	raid_zombie.connect("returning_to_nursery", Callable(self, "_on_raid_zombie_returning"))
+	raid_zombie.connect("returned_to_nursery", Callable(self, "_on_raid_zombie_returned").bind(raid_zombie_id))
 	raid_zombie.call("configure", enemies, target, start_position, BASIC_ZOMBIE_ATTACK_DAMAGE)
 	return true
 
@@ -634,8 +644,16 @@ func _on_raid_zombie_attack_landed() -> void:
 	_update_ui()
 
 
-func _on_raid_zombie_returned() -> void:
-	_set_status_message("The zombie returned to the nursery.")
+func _on_raid_zombie_returning() -> void:
+	_set_status_message("The zombie is returning to the nursery.")
+	_update_ui()
+
+
+func _on_raid_zombie_returned(raid_zombie_id: int) -> void:
+	if raid_zombie_restore_pending.has(raid_zombie_id):
+		raid_zombie_restore_pending.erase(raid_zombie_id)
+		basic_zombies += 1
+		_set_status_message("The zombie returned safely.")
 	_update_ui()
 
 
@@ -643,7 +661,7 @@ func _get_random_attackable_enemy() -> Node2D:
 	var attackable_enemies: Array[Node2D] = []
 	for enemy in enemies.get_children():
 		var enemy_node := enemy as Node2D
-		if enemy_node != null and not enemy_node.is_queued_for_deletion() and enemy_node.has_method("take_damage"):
+		if enemy_node != null and is_instance_valid(enemy_node) and not enemy_node.is_queued_for_deletion() and enemy_node.has_method("take_damage"):
 			attackable_enemies.append(enemy_node)
 
 	if attackable_enemies.is_empty():
@@ -656,7 +674,7 @@ func _get_random_attackable_enemy() -> Node2D:
 func _has_attackable_enemy() -> bool:
 	for enemy in enemies.get_children():
 		var enemy_node := enemy as Node2D
-		if enemy_node != null and not enemy_node.is_queued_for_deletion() and enemy_node.has_method("take_damage"):
+		if enemy_node != null and is_instance_valid(enemy_node) and not enemy_node.is_queued_for_deletion() and enemy_node.has_method("take_damage"):
 			return true
 
 	return false
@@ -719,10 +737,22 @@ func _retreat_all_enemies() -> void:
 
 
 func _clear_all_raid_zombies() -> void:
+	raid_zombie_restore_pending.clear()
 	for raid_zombie in raid_zombies.get_children():
 		raid_zombies.remove_child(raid_zombie)
 		raid_zombie.queue_free()
 	_update_ui()
+
+
+func _recall_all_raid_zombies() -> int:
+	var recalled_count: int = 0
+	for raid_zombie in raid_zombies.get_children():
+		var raid_zombie_node := raid_zombie as Node
+		if raid_zombie_node != null and raid_zombie_node.has_method("recall_to_nursery"):
+			raid_zombie_node.call("recall_to_nursery")
+			recalled_count += 1
+
+	return recalled_count
 
 
 func _reset_all_crops() -> void:
