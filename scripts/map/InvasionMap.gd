@@ -1,6 +1,7 @@
 extends Control
 
 const FARM_SCENE := "res://scenes/farm/Farm.tscn"
+const SQUAD_SELECTION_SCENE := "res://scenes/raid/SquadSelection.tscn"
 const DESTINATION_ABANDONED_MARKET := "abandoned_market"
 const INFO_CARD_SCENE := preload("res://scenes/ui/InfoCard.tscn")
 const RESOURCE_PILL_SCENE := preload("res://scenes/ui/ResourcePill.tscn")
@@ -45,6 +46,9 @@ var status_toast: ToastMessage
 
 
 func _ready() -> void:
+	if GameState.selected_destination_id == DESTINATION_ABANDONED_MARKET:
+		selected_destination_id = GameState.selected_destination_id
+
 	_build_ui()
 	_update_ui()
 
@@ -146,9 +150,9 @@ func _build_ui() -> void:
 		status_toast.anchor_top = 1.0
 		status_toast.anchor_bottom = 1.0
 		status_toast.offset_left = -220.0
-		status_toast.offset_top = -128.0
+		status_toast.offset_top = -148.0
 		status_toast.offset_right = 220.0
-		status_toast.offset_bottom = -78.0
+		status_toast.offset_bottom = -98.0
 		add_child(status_toast)
 
 	UIEffects.play_panel_entrance(header_panel)
@@ -232,14 +236,15 @@ func _on_destination_card_action_pressed(destination_id: String) -> void:
 
 func _select_destination(destination_id: String) -> void:
 	selected_destination_id = destination_id
+	GameState.selected_destination_id = destination_id
 	if status_toast != null:
 		status_toast.show_message("Abandoned Market selected.")
 	_update_ui()
 
 
 func _on_continue_pressed() -> void:
-	if selected_destination_id == DESTINATION_ABANDONED_MARKET and status_toast != null:
-		status_toast.show_message("Squad selection coming next.")
+	if selected_destination_id == DESTINATION_ABANDONED_MARKET:
+		SceneTransition.change_scene(SQUAD_SELECTION_SCENE)
 
 
 func _update_ui() -> void:

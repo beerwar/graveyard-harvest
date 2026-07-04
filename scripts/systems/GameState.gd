@@ -77,6 +77,8 @@ var seed_counts: Dictionary = {}
 var harvested_crop_counts: Dictionary = {}
 var zombie_counts: Dictionary = {}
 var farm_plot_states: Dictionary = {}
+var selected_destination_id: String = ""
+var selected_squad: Dictionary = {}
 
 
 func _ready() -> void:
@@ -91,6 +93,8 @@ func reset_new_game() -> void:
 	_reset_harvested_crop_counts()
 	_reset_zombie_counts()
 	clear_all_farm_plots()
+	selected_destination_id = ""
+	reset_selected_squad()
 
 
 func get_plot_key(grid_position: Vector2i) -> String:
@@ -128,6 +132,50 @@ func clear_farm_plot(grid_position: Vector2i) -> void:
 
 func clear_all_farm_plots() -> void:
 	farm_plot_states.clear()
+
+
+func reset_selected_squad() -> void:
+	selected_squad.clear()
+	for zombie_id in ZOMBIE_ORDER:
+		selected_squad[zombie_id] = 0
+
+
+func get_selected_squad_count(zombie_id: String) -> int:
+	return int(selected_squad.get(zombie_id, 0))
+
+
+func get_total_selected_squad_size() -> int:
+	var total_size: int = 0
+	for zombie_id in ZOMBIE_ORDER:
+		total_size += get_selected_squad_count(zombie_id)
+	return total_size
+
+
+func can_add_to_squad(zombie_id: String, maximum_size: int = 5) -> bool:
+	if not ZOMBIE_ORDER.has(zombie_id):
+		return false
+
+	if get_total_selected_squad_size() >= maximum_size:
+		return false
+
+	return get_selected_squad_count(zombie_id) < get_zombie_count(zombie_id)
+
+
+func add_to_squad(zombie_id: String, maximum_size: int = 5) -> bool:
+	if not can_add_to_squad(zombie_id, maximum_size):
+		return false
+
+	selected_squad[zombie_id] = get_selected_squad_count(zombie_id) + 1
+	return true
+
+
+func remove_from_squad(zombie_id: String) -> bool:
+	var selected_count: int = get_selected_squad_count(zombie_id)
+	if selected_count <= 0:
+		return false
+
+	selected_squad[zombie_id] = selected_count - 1
+	return true
 
 
 func get_seed_count(crop_id: String) -> int:
