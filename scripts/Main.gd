@@ -51,7 +51,7 @@ enum Phase { DAY, NIGHT }
 @onready var enemies: Node2D = $Enemies
 @onready var raid_zombies: Node2D = $RaidZombies
 
-var current_phase := Phase.DAY
+var current_phase: Phase = Phase.DAY
 var coins := 0
 var base_health := BASE_STARTING_HEALTH
 var basic_zombies := 0
@@ -410,7 +410,7 @@ func _build_enemy_spawn_timer() -> void:
 	add_child(enemy_spawn_timer)
 
 
-func _start_phase(phase: int, show_retreat_message := false) -> void:
+func _start_phase(phase: Phase, show_retreat_message: bool = false) -> void:
 	if is_game_over:
 		return
 

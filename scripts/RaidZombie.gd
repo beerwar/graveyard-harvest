@@ -16,7 +16,7 @@ var enemy_container: Node
 var target_enemy: Node2D
 var home_position: Vector2
 var attack_damage: int = 1
-var state: int = State.ADVANCING
+var state: State = State.ADVANCING
 var attack_timer: float = 0.0
 var attack_cooldown_timer: float = 0.0
 var no_target_timer: float = 0.0
@@ -182,8 +182,15 @@ func _find_attackable_target() -> Node2D:
 	return closest_enemy
 
 
-func _is_attackable_target(candidate: Node2D) -> bool:
-	return candidate != null and is_instance_valid(candidate) and not candidate.is_queued_for_deletion() and candidate.has_method("take_damage")
+func _is_attackable_target(candidate: Variant) -> bool:
+	if not is_instance_valid(candidate):
+		return false
+
+	if not candidate is Node2D:
+		return false
+
+	var candidate_node := candidate as Node2D
+	return not candidate_node.is_queued_for_deletion() and candidate_node.has_method("take_damage")
 
 
 func _draw() -> void:
