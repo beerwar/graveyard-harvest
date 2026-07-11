@@ -186,7 +186,7 @@ func _spawn_squad() -> void:
 
 	for zombie_id in GameState.ZOMBIE_ORDER:
 		var count: int = int(GameState.active_raid_squad.get(zombie_id, 0))
-		for index in range(count):
+		for _index in range(count):
 			var zombie_node: Node2D = RAID_ZOMBIE_SCENE.instantiate() as Node2D
 			if zombie_node == null:
 				continue
@@ -276,7 +276,8 @@ func _update_zombie_home_positions() -> void:
 
 
 func _clamp_units_to_arena() -> void:
-	for container in [zombie_container, enemy_container]:
+	var unit_containers: Array[Node2D] = [zombie_container, enemy_container]
+	for container in unit_containers:
 		for child in container.get_children():
 			var unit: Node2D = child as Node2D
 			if unit == null:

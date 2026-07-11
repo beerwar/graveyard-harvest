@@ -6,6 +6,9 @@ const CROP_BONE_BERRY: String = "bone_berry"
 const ZOMBIE_FARMHAND: String = "farmhand"
 const ZOMBIE_SPRINTER: String = "sprinter"
 const ZOMBIE_BRUTE: String = "brute"
+const STARTING_COINS: int = 10
+const STARTING_ROTROOT_STORAGE: int = 2
+const STARTING_FARMHANDS: int = 1
 const CROP_ORDER: Array[String] = [CROP_ROTROOT, CROP_MOON_MELON, CROP_BONE_BERRY]
 const ZOMBIE_ORDER: Array[String] = [ZOMBIE_FARMHAND, ZOMBIE_SPRINTER, ZOMBIE_BRUTE]
 const CROP_DATA: Dictionary = {
@@ -14,7 +17,7 @@ const CROP_DATA: Dictionary = {
 		"growth_time": 8.0,
 		"harvest_value": 3,
 		"seed_cost": 2,
-		"starting_seeds": 10,
+		"starting_seeds": 6,
 	},
 	"moon_melon": {
 		"display_name": "Moon Melon",
@@ -88,7 +91,7 @@ func _ready() -> void:
 
 
 func reset_new_game() -> void:
-	coins = 0
+	coins = STARTING_COINS
 	selected_crop_id = CROP_ROTROOT
 	selected_zombie_id = ZOMBIE_FARMHAND
 	_reset_seed_counts()
@@ -373,9 +376,11 @@ func _reset_harvested_crop_counts() -> void:
 	harvested_crop_counts.clear()
 	for crop_id in CROP_ORDER:
 		harvested_crop_counts[crop_id] = 0
+	harvested_crop_counts[CROP_ROTROOT] = STARTING_ROTROOT_STORAGE
 
 
 func _reset_zombie_counts() -> void:
 	zombie_counts.clear()
 	for zombie_id in ZOMBIE_ORDER:
 		zombie_counts[zombie_id] = 0
+	zombie_counts[ZOMBIE_FARMHAND] = STARTING_FARMHANDS
