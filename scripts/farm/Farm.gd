@@ -122,10 +122,10 @@ func _build_top_bar(ui_layer: CanvasLayer) -> void:
 	)
 	zombie_count_pills[GameState.ZOMBIE_FARMHAND] = _add_resource_pill(
 		resource_flow,
-		"Farmhand Zombies",
+		"Farmhands",
 		GameState.get_zombie_count(GameState.ZOMBIE_FARMHAND),
 		_get_zombie_accent_color(GameState.ZOMBIE_FARMHAND),
-		Vector2(160.0, 44.0)
+		Vector2(128.0, 44.0)
 	)
 
 	start_raid_button = _make_button("Start Raid", Vector2(156.0, 52.0))
@@ -154,7 +154,7 @@ func _build_bottom_panel(ui_layer: CanvasLayer) -> void:
 	bottom_column.add_theme_constant_override("separation", 8)
 	bottom_margin.add_child(bottom_column)
 
-	farm_status_label = _make_label("Plant Rotroot, raise Farmhands, then raid.", Vector2(0.0, 24.0))
+	farm_status_label = _make_label("Goal: harvest Rotroot, raise Farmhands, then start a raid.", Vector2(0.0, 24.0))
 	bottom_column.add_child(farm_status_label)
 
 	selected_seed_label = _make_label("", Vector2(0.0, 24.0))
@@ -324,6 +324,11 @@ func _make_seed_shop_button(crop_id: String) -> Button:
 func _make_raise_zombie_button(zombie_id: String) -> Button:
 	var button: Button = _make_button("", Vector2(174.0, 44.0))
 	button.name = "Raise%sButton" % GameState.get_zombie_short_name(zombie_id)
+	button.tooltip_text = "Costs %d coins and %d %s." % [
+		GameState.get_zombie_coin_cost(zombie_id),
+		GameState.get_zombie_crop_cost(zombie_id),
+		GameState.get_crop_display_name(GameState.get_zombie_crop_cost_id(zombie_id)),
+	]
 	button.pressed.connect(_on_raise_zombie_button_pressed.bind(zombie_id))
 	return button
 
@@ -515,7 +520,7 @@ func _on_raise_zombie_button_pressed(zombie_id: String) -> void:
 func _on_new_game_button_pressed() -> void:
 	GameState.reset_new_game()
 	_reset_all_crops()
-	_set_status_message("New game started.")
+	_set_status_message("Goal: harvest Rotroot, raise Farmhands, then start a raid.")
 	_update_ui()
 	queue_redraw()
 
@@ -628,7 +633,7 @@ func _update_ui() -> void:
 	for zombie_id in GameState.ZOMBIE_ORDER:
 		var zombie_count_pill: ResourcePill = zombie_count_pills.get(zombie_id) as ResourcePill
 		if zombie_count_pill != null:
-			var zombie_count_name: String = "Farmhand Zombies" if zombie_id == GameState.ZOMBIE_FARMHAND else GameState.get_zombie_count_name(zombie_id)
+			var zombie_count_name: String = "Farmhands" if zombie_id == GameState.ZOMBIE_FARMHAND else GameState.get_zombie_count_name(zombie_id)
 			zombie_count_pill.set_resource(zombie_count_name, GameState.get_zombie_count(zombie_id), _get_zombie_accent_color(zombie_id))
 
 		var raise_button: Button = raise_zombie_buttons.get(zombie_id) as Button
