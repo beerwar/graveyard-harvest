@@ -1,7 +1,6 @@
 extends Control
 
 const FARM_SCENE := "res://scenes/farm/Farm.tscn"
-const MAP_SCENE := "res://scenes/map/InvasionMap.tscn"
 const SQUAD_SELECTION_SCENE := "res://scenes/raid/SquadSelection.tscn"
 const RAID_ZOMBIE_SCENE := preload("res://scenes/RaidZombie.tscn")
 const RAID_ENEMY_SCENE := preload("res://scenes/raid/RaidEnemy.tscn")
@@ -155,12 +154,9 @@ func _build_ui() -> void:
 	result_buttons.add_theme_constant_override("v_separation", 8)
 	result_column.add_child(result_buttons)
 
-	var return_farm_button: Button = _make_button("Return to Farm", Vector2(150.0, 44.0))
+	var return_farm_button: Button = _make_button("Return to Farm", Vector2(230.0, 56.0))
 	return_farm_button.pressed.connect(_on_return_to_farm_pressed)
-	var return_map_button: Button = _make_button("Return to World Map", Vector2(190.0, 44.0))
-	return_map_button.pressed.connect(_on_return_to_map_pressed)
 	result_buttons.add_child(return_farm_button)
-	result_buttons.add_child(return_map_button)
 
 	UIEffects.play_panel_entrance(hud_panel)
 
@@ -491,14 +487,6 @@ func _on_return_to_farm_pressed() -> void:
 
 	GameState.finish_active_raid()
 	SceneTransition.change_scene(FARM_SCENE)
-
-
-func _on_return_to_map_pressed() -> void:
-	if not result_shown:
-		return
-
-	GameState.finish_active_raid()
-	SceneTransition.change_scene(MAP_SCENE)
 
 
 func _return_to_squad_selection() -> void:

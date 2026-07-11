@@ -17,7 +17,7 @@ const CROP_DATA: Dictionary = {
 		"growth_time": 8.0,
 		"harvest_value": 3,
 		"seed_cost": 2,
-		"starting_seeds": 6,
+		"starting_seeds": 5,
 	},
 	"moon_melon": {
 		"display_name": "Moon Melon",

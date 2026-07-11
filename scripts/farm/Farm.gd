@@ -11,6 +11,7 @@ const BOTTOM_PANEL_HEIGHT := 220.0
 const BOTTOM_MARGIN := 12.0
 const GRID_BACKGROUND_PADDING := 10.0
 const WORLD_MAP_SCENE := "res://scenes/map/InvasionMap.tscn"
+const SQUAD_SELECTION_SCENE := "res://scenes/raid/SquadSelection.tscn"
 const RAID_SCENE := "res://scenes/raid/Raid.tscn"
 const SIMPLE_DESTINATION_ID := "abandoned_market"
 const SIMPLE_RAID_MAX_SQUAD := 5
@@ -47,20 +48,13 @@ var seed_selection_buttons: Dictionary = {}
 var seed_button_group: ButtonGroup = ButtonGroup.new()
 var selected_seed_label: Label
 var farm_status_label: Label
+var planting_help_label: Label
 var new_game_button: Button
 var world_map_button: Button
+var squad_selection_button: Button
 var start_raid_button: Button
 var advanced_toggle_button: Button
 var advanced_panel: PanelContainer
-var raid_modal_layer: CanvasLayer
-var raid_modal_panel: PanelContainer
-var raid_modal_squad_label: Label
-var raid_modal_status_label: Label
-var raid_modal_start_button: Button
-var raid_modal_stored_labels: Dictionary = {}
-var raid_modal_selected_labels: Dictionary = {}
-var raid_modal_plus_buttons: Dictionary = {}
-var raid_modal_minus_buttons: Dictionary = {}
 
 
 func _ready() -> void:
@@ -93,7 +87,6 @@ func _build_ui() -> void:
 
 	_build_top_bar(ui_layer)
 	_build_bottom_panel(ui_layer)
-	_build_raid_modal()
 
 
 func _build_top_bar(ui_layer: CanvasLayer) -> void:
@@ -129,10 +122,10 @@ func _build_top_bar(ui_layer: CanvasLayer) -> void:
 	)
 	zombie_count_pills[GameState.ZOMBIE_FARMHAND] = _add_resource_pill(
 		resource_flow,
-		"Farmhands",
+		"Farmhand Zombies",
 		GameState.get_zombie_count(GameState.ZOMBIE_FARMHAND),
 		_get_zombie_accent_color(GameState.ZOMBIE_FARMHAND),
-		Vector2(128.0, 44.0)
+		Vector2(160.0, 44.0)
 	)
 
 	start_raid_button = _make_button("Start Raid", Vector2(156.0, 52.0))
@@ -164,14 +157,17 @@ func _build_bottom_panel(ui_layer: CanvasLayer) -> void:
 	farm_status_label = _make_label("Plant Rotroot, raise Farmhands, then raid.", Vector2(0.0, 24.0))
 	bottom_column.add_child(farm_status_label)
 
+	selected_seed_label = _make_label("", Vector2(0.0, 24.0))
+	bottom_column.add_child(selected_seed_label)
+
+	planting_help_label = _make_label("Click an empty plot to plant. Click ready Rotroot to harvest.", Vector2(0.0, 24.0))
+	bottom_column.add_child(planting_help_label)
+
 	var seed_flow: HFlowContainer = HFlowContainer.new()
 	seed_flow.name = "MvpSeedFlow"
 	seed_flow.add_theme_constant_override("h_separation", 8)
 	seed_flow.add_theme_constant_override("v_separation", 8)
 	bottom_column.add_child(seed_flow)
-
-	selected_seed_label = _make_label("", Vector2(150.0, 44.0))
-	seed_flow.add_child(selected_seed_label)
 
 	var rotroot_seed_button: Button = _make_seed_selection_button(GameState.CROP_ROTROOT)
 	seed_selection_buttons[GameState.CROP_ROTROOT] = rotroot_seed_button
@@ -259,92 +255,8 @@ func _build_advanced_panel(parent: Container) -> void:
 	world_map_button = _make_world_map_button()
 	advanced_actions.add_child(world_map_button)
 
-
-func _build_raid_modal() -> void:
-	raid_modal_layer = CanvasLayer.new()
-	raid_modal_layer.name = "SimpleRaidModalLayer"
-	raid_modal_layer.layer = 20
-	raid_modal_layer.visible = false
-	add_child(raid_modal_layer)
-
-	var backdrop: ColorRect = ColorRect.new()
-	backdrop.name = "ModalBackdrop"
-	backdrop.anchor_right = 1.0
-	backdrop.anchor_bottom = 1.0
-	backdrop.color = Color(0.02, 0.015, 0.025, 0.62)
-	backdrop.mouse_filter = Control.MOUSE_FILTER_STOP
-	raid_modal_layer.add_child(backdrop)
-
-	raid_modal_panel = _make_panel("StartRaidModal", Vector2(520.0, 430.0))
-	raid_modal_panel.anchor_left = 0.5
-	raid_modal_panel.anchor_right = 0.5
-	raid_modal_panel.anchor_top = 0.5
-	raid_modal_panel.anchor_bottom = 0.5
-	raid_modal_panel.offset_left = -260.0
-	raid_modal_panel.offset_top = -215.0
-	raid_modal_panel.offset_right = 260.0
-	raid_modal_panel.offset_bottom = 215.0
-	raid_modal_layer.add_child(raid_modal_panel)
-
-	var modal_column: VBoxContainer = _add_panel_column(raid_modal_panel)
-	modal_column.add_child(_make_label("Abandoned Market", Vector2(0.0, 30.0)))
-	modal_column.add_child(_make_label("Reward: 20 coins    Enemies: 3", Vector2(0.0, 26.0)))
-
-	raid_modal_squad_label = _make_label("Squad size: 0 / 5", Vector2(0.0, 26.0))
-	modal_column.add_child(raid_modal_squad_label)
-
-	for zombie_id in GameState.ZOMBIE_ORDER:
-		_add_raid_modal_zombie_row(modal_column, zombie_id)
-
-	raid_modal_status_label = _make_label("", Vector2(0.0, 28.0))
-	modal_column.add_child(raid_modal_status_label)
-
-	var modal_buttons: HBoxContainer = HBoxContainer.new()
-	modal_buttons.name = "ModalButtons"
-	modal_buttons.alignment = BoxContainer.ALIGNMENT_END
-	modal_buttons.add_theme_constant_override("separation", 10)
-	modal_column.add_child(modal_buttons)
-
-	var cancel_button: Button = _make_button("Cancel", Vector2(110.0, 44.0))
-	cancel_button.pressed.connect(_on_raid_modal_cancel_pressed)
-	modal_buttons.add_child(cancel_button)
-
-	raid_modal_start_button = _make_button("Start", Vector2(120.0, 44.0))
-	raid_modal_start_button.pressed.connect(_on_simple_raid_start_pressed)
-	modal_buttons.add_child(raid_modal_start_button)
-
-
-func _add_raid_modal_zombie_row(parent: Container, zombie_id: String) -> void:
-	var row_panel: PanelContainer = _make_panel("%sRaidRow" % GameState.get_zombie_short_name(zombie_id), Vector2(0.0, 54.0))
-	parent.add_child(row_panel)
-
-	var row_margin: MarginContainer = _add_margin_container(row_panel, 8, 5, 8, 5)
-	var row: HBoxContainer = HBoxContainer.new()
-	row.name = "RaidZombieRow"
-	row.add_theme_constant_override("separation", 8)
-	row_margin.add_child(row)
-
-	var name_label: Label = _make_label(GameState.get_zombie_display_name(zombie_id), Vector2(150.0, 44.0))
-	row.add_child(name_label)
-
-	var stored_label: Label = _make_label("Stored: 0", Vector2(86.0, 44.0))
-	raid_modal_stored_labels[zombie_id] = stored_label
-	row.add_child(stored_label)
-
-	var minus_button: Button = _make_button("-", Vector2(44.0, 44.0))
-	minus_button.pressed.connect(_on_raid_modal_minus_pressed.bind(zombie_id))
-	raid_modal_minus_buttons[zombie_id] = minus_button
-	row.add_child(minus_button)
-
-	var selected_label: Label = _make_label("0", Vector2(48.0, 44.0))
-	selected_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	raid_modal_selected_labels[zombie_id] = selected_label
-	row.add_child(selected_label)
-
-	var plus_button: Button = _make_button("+", Vector2(44.0, 44.0))
-	plus_button.pressed.connect(_on_raid_modal_plus_pressed.bind(zombie_id))
-	raid_modal_plus_buttons[zombie_id] = plus_button
-	row.add_child(plus_button)
+	squad_selection_button = _make_squad_selection_button()
+	advanced_actions.add_child(squad_selection_button)
 
 
 func _make_panel(panel_name: String, minimum_size: Vector2) -> PanelContainer:
@@ -398,10 +310,6 @@ func _make_seed_selection_button(crop_id: String) -> Button:
 	button.name = "%sSeedSelectionButton" % GameState.get_crop_display_name(crop_id).replace(" ", "")
 	button.toggle_mode = true
 	button.button_group = seed_button_group
-	button.tooltip_text = "Growth: %.0f seconds\nHarvest: %d coins" % [
-		GameState.get_crop_growth_time(crop_id),
-		GameState.get_crop_harvest_value(crop_id),
-	]
 	button.pressed.connect(_on_seed_selection_button_pressed.bind(crop_id))
 	return button
 
@@ -414,14 +322,8 @@ func _make_seed_shop_button(crop_id: String) -> Button:
 
 
 func _make_raise_zombie_button(zombie_id: String) -> Button:
-	var tooltip_text: String = "Costs %d coins and %d %s." % [
-		GameState.get_zombie_coin_cost(zombie_id),
-		GameState.get_zombie_crop_cost(zombie_id),
-		GameState.get_crop_display_name(GameState.get_zombie_crop_cost_id(zombie_id)),
-	]
 	var button: Button = _make_button("", Vector2(174.0, 44.0))
 	button.name = "Raise%sButton" % GameState.get_zombie_short_name(zombie_id)
-	button.tooltip_text = tooltip_text
 	button.pressed.connect(_on_raise_zombie_button_pressed.bind(zombie_id))
 	return button
 
@@ -437,6 +339,13 @@ func _make_world_map_button() -> Button:
 	var button: Button = _make_button("World Map", Vector2(130.0, 44.0))
 	button.name = "WorldMapButton"
 	button.pressed.connect(_on_world_map_button_pressed)
+	return button
+
+
+func _make_squad_selection_button() -> Button:
+	var button: Button = _make_button("Squad Selection", Vector2(160.0, 44.0))
+	button.name = "SquadSelectionButton"
+	button.pressed.connect(_on_squad_selection_button_pressed)
 	return button
 
 
@@ -474,7 +383,7 @@ func _get_seed_resource_name(crop_id: String) -> String:
 		GameState.CROP_BONE_BERRY:
 			return "Bone Seeds"
 		_:
-			return "Rot Seeds"
+			return "Rotroot Seeds"
 
 
 func _build_grid() -> void:
@@ -548,7 +457,10 @@ func _on_tile_clicked(tile: FarmTile) -> void:
 		var crop_id: String = GameState.selected_crop_id
 		var growth_time: float = GameState.get_crop_growth_time(crop_id)
 		if GameState.get_seed_count(crop_id) <= 0:
-			_set_status_message("No %s seeds." % GameState.get_crop_display_name(crop_id))
+			if crop_id == GameState.CROP_ROTROOT:
+				_set_status_message("Buy more Rotroot seeds.")
+			else:
+				_set_status_message("Buy more %s seeds." % GameState.get_crop_display_name(crop_id))
 			return
 
 		if not tile.plant(crop_id, growth_time):
@@ -574,7 +486,7 @@ func _on_tile_clicked(tile: FarmTile) -> void:
 			_set_status_message("+1 %s, +%d coins" % [GameState.get_crop_display_name(harvested_crop_id), harvest_value])
 			_update_ui()
 	else:
-		_set_status_message("Still growing...")
+		_set_status_message("Still growing.")
 
 
 func _on_seed_selection_button_pressed(crop_id: String) -> void:
@@ -593,13 +505,7 @@ func _on_seed_shop_button_pressed(crop_id: String) -> void:
 
 func _on_raise_zombie_button_pressed(zombie_id: String) -> void:
 	if not GameState.raise_zombie(zombie_id):
-		_set_status_message(
-			"Need %d coins and %d %s." % [
-				GameState.get_zombie_coin_cost(zombie_id),
-				GameState.get_zombie_crop_cost(zombie_id),
-				GameState.get_crop_display_name(GameState.get_zombie_crop_cost_id(zombie_id)),
-			]
-		)
+		_set_status_message(_get_raise_zombie_failure_message(zombie_id))
 		return
 
 	_set_status_message("%s raised." % GameState.get_zombie_display_name(zombie_id))
@@ -609,8 +515,6 @@ func _on_raise_zombie_button_pressed(zombie_id: String) -> void:
 func _on_new_game_button_pressed() -> void:
 	GameState.reset_new_game()
 	_reset_all_crops()
-	if raid_modal_layer != null:
-		raid_modal_layer.visible = false
 	_set_status_message("New game started.")
 	_update_ui()
 	queue_redraw()
@@ -620,8 +524,28 @@ func _on_world_map_button_pressed() -> void:
 	SceneTransition.change_scene(WORLD_MAP_SCENE)
 
 
+func _on_squad_selection_button_pressed() -> void:
+	GameState.selected_destination_id = SIMPLE_DESTINATION_ID
+	SceneTransition.change_scene(SQUAD_SELECTION_SCENE)
+
+
 func _on_start_raid_button_pressed() -> void:
-	_open_raid_modal()
+	if GameState.get_zombie_count(GameState.ZOMBIE_FARMHAND) <= 0:
+		_set_status_message("Raise at least 1 Farmhand first.")
+		return
+
+	GameState.reset_selected_squad()
+	GameState.selected_destination_id = SIMPLE_DESTINATION_ID
+
+	var farmhands_to_send: int = mini(SIMPLE_RAID_MAX_SQUAD, GameState.get_zombie_count(GameState.ZOMBIE_FARMHAND))
+	for _index in range(farmhands_to_send):
+		GameState.add_to_squad(GameState.ZOMBIE_FARMHAND, SIMPLE_RAID_MAX_SQUAD)
+
+	if not GameState.begin_selected_raid():
+		_set_status_message("The raid squad is not ready.")
+		return
+
+	SceneTransition.change_scene(RAID_SCENE)
 
 
 func _on_advanced_toggle_pressed() -> void:
@@ -629,113 +553,13 @@ func _on_advanced_toggle_pressed() -> void:
 		return
 
 	advanced_panel.visible = not advanced_panel.visible
+	if not advanced_panel.visible:
+		GameState.selected_crop_id = GameState.CROP_ROTROOT
 	_update_ui()
-
-
-func _on_raid_modal_cancel_pressed() -> void:
-	if raid_modal_layer != null:
-		raid_modal_layer.visible = false
-	GameState.reset_selected_squad()
-	_update_ui()
-
-
-func _on_raid_modal_plus_pressed(zombie_id: String) -> void:
-	if GameState.add_to_squad(zombie_id, SIMPLE_RAID_MAX_SQUAD):
-		_update_raid_modal()
-
-
-func _on_raid_modal_minus_pressed(zombie_id: String) -> void:
-	if GameState.remove_from_squad(zombie_id):
-		_update_raid_modal()
-
-
-func _on_simple_raid_start_pressed() -> void:
-	if GameState.get_total_selected_squad_size() <= 0:
-		_set_raid_modal_status("Raise at least 1 zombie first.")
-		return
-
-	if raid_modal_start_button != null:
-		raid_modal_start_button.disabled = true
-
-	GameState.selected_destination_id = SIMPLE_DESTINATION_ID
-	if not GameState.begin_selected_raid():
-		_set_raid_modal_status("The squad is not ready.")
-		_update_raid_modal()
-		return
-
-	SceneTransition.change_scene(RAID_SCENE)
 
 
 func _on_viewport_size_changed() -> void:
 	_update_farm_grid_layout()
-
-
-func _open_raid_modal() -> void:
-	GameState.selected_destination_id = SIMPLE_DESTINATION_ID
-	GameState.reset_selected_squad()
-	_auto_select_simple_squad()
-
-	if raid_modal_layer != null:
-		raid_modal_layer.visible = true
-
-	_update_raid_modal()
-	UIEffects.play_panel_entrance(raid_modal_panel)
-
-	if GameState.get_total_selected_squad_size() <= 0:
-		_set_status_message("Raise at least 1 zombie first.")
-
-
-func _auto_select_simple_squad() -> void:
-	var available_types: Array[String] = []
-	for zombie_id in GameState.ZOMBIE_ORDER:
-		if GameState.get_zombie_count(zombie_id) > 0:
-			available_types.append(zombie_id)
-
-	if available_types.size() != 1:
-		return
-
-	var only_zombie_id: String = available_types[0]
-	var select_count: int = mini(SIMPLE_RAID_MAX_SQUAD, GameState.get_zombie_count(only_zombie_id))
-	for _index in range(select_count):
-		GameState.add_to_squad(only_zombie_id, SIMPLE_RAID_MAX_SQUAD)
-
-
-func _update_raid_modal() -> void:
-	if raid_modal_squad_label == null:
-		return
-
-	var squad_size: int = GameState.get_total_selected_squad_size()
-	raid_modal_squad_label.text = "Squad size: %d / %d" % [squad_size, SIMPLE_RAID_MAX_SQUAD]
-
-	for zombie_id in GameState.ZOMBIE_ORDER:
-		var stored_label: Label = raid_modal_stored_labels.get(zombie_id) as Label
-		if stored_label != null:
-			stored_label.text = "Stored: %d" % GameState.get_zombie_count(zombie_id)
-
-		var selected_label: Label = raid_modal_selected_labels.get(zombie_id) as Label
-		if selected_label != null:
-			selected_label.text = str(GameState.get_selected_squad_count(zombie_id))
-
-		var plus_button: Button = raid_modal_plus_buttons.get(zombie_id) as Button
-		if plus_button != null:
-			plus_button.disabled = not GameState.can_add_to_squad(zombie_id, SIMPLE_RAID_MAX_SQUAD)
-
-		var minus_button: Button = raid_modal_minus_buttons.get(zombie_id) as Button
-		if minus_button != null:
-			minus_button.disabled = GameState.get_selected_squad_count(zombie_id) <= 0
-
-	if raid_modal_start_button != null:
-		raid_modal_start_button.disabled = squad_size <= 0
-
-	if squad_size <= 0:
-		_set_raid_modal_status("Raise at least 1 zombie first.")
-	else:
-		_set_raid_modal_status("Squad ready.")
-
-
-func _set_raid_modal_status(message: String) -> void:
-	if raid_modal_status_label != null:
-		raid_modal_status_label.text = message
 
 
 func _reset_all_crops() -> void:
@@ -750,22 +574,36 @@ func _set_status_message(message: String) -> void:
 		farm_status_label.text = message
 
 
+func _get_raise_zombie_failure_message(zombie_id: String) -> String:
+	var coin_cost: int = GameState.get_zombie_coin_cost(zombie_id)
+	var crop_cost_id: String = GameState.get_zombie_crop_cost_id(zombie_id)
+	var crop_cost: int = GameState.get_zombie_crop_cost(zombie_id)
+	var needs_coins: bool = GameState.coins < coin_cost
+	var needs_crop: bool = GameState.get_harvested_crop_count(crop_cost_id) < crop_cost
+	var crop_name: String = GameState.get_crop_display_name(crop_cost_id)
+
+	if needs_coins and needs_crop:
+		return "Need %d coins and %d %s." % [coin_cost, crop_cost, crop_name]
+	if needs_coins:
+		return "Need %d coins." % coin_cost
+	if needs_crop:
+		return "Need %d %s." % [crop_cost, crop_name]
+	return "Cannot raise zombie yet."
+
+
 func _update_ui() -> void:
 	if coins_pill != null:
 		coins_pill.set_resource("Coins", GameState.coins, COIN_ACCENT_COLOR)
 
 	if selected_seed_label != null:
-		selected_seed_label.text = "Selected Seed: %s" % GameState.get_crop_display_name(GameState.selected_crop_id)
+		selected_seed_label.text = "Selected: %s    Rotroot Seeds: %d" % [
+			GameState.get_crop_display_name(GameState.selected_crop_id),
+			GameState.get_seed_count(GameState.CROP_ROTROOT),
+		]
 
 	if advanced_toggle_button != null:
 		advanced_toggle_button.text = "Hide Advanced" if advanced_panel != null and advanced_panel.visible else "Advanced"
 		advanced_toggle_button.set_pressed_no_signal(advanced_panel != null and advanced_panel.visible)
-
-	if start_raid_button != null:
-		var total_zombies: int = 0
-		for zombie_id in GameState.ZOMBIE_ORDER:
-			total_zombies += GameState.get_zombie_count(zombie_id)
-		start_raid_button.tooltip_text = "" if total_zombies > 0 else "Raise at least 1 zombie first."
 
 	for crop_id in GameState.CROP_ORDER:
 		var seed_pill: ResourcePill = seed_pills.get(crop_id) as ResourcePill
@@ -774,13 +612,9 @@ func _update_ui() -> void:
 
 		var seed_selection_button: Button = seed_selection_buttons.get(crop_id) as Button
 		if seed_selection_button != null:
-			seed_selection_button.text = "Plant %s (%d)" % [GameState.get_crop_display_name(crop_id), GameState.get_seed_count(crop_id)]
+			seed_selection_button.text = "Plant %s" % GameState.get_crop_display_name(crop_id)
 			seed_selection_button.set_pressed_no_signal(crop_id == GameState.selected_crop_id)
 			seed_selection_button.disabled = false
-			seed_selection_button.tooltip_text = "Growth: %.0f seconds\nHarvest: %d coins" % [
-				GameState.get_crop_growth_time(crop_id),
-				GameState.get_crop_harvest_value(crop_id),
-			]
 
 		var crop_storage_pill: ResourcePill = crop_storage_pills.get(crop_id) as ResourcePill
 		if crop_storage_pill != null:
@@ -788,18 +622,16 @@ func _update_ui() -> void:
 
 		var seed_shop_button: Button = seed_shop_buttons.get(crop_id) as Button
 		if seed_shop_button != null:
-			seed_shop_button.text = "Buy %s (%d)" % [GameState.get_crop_display_name(crop_id), GameState.get_crop_seed_cost(crop_id)]
+			seed_shop_button.text = "Buy %s Seed" % GameState.get_crop_display_name(crop_id)
 			seed_shop_button.disabled = GameState.coins < GameState.get_crop_seed_cost(crop_id)
 
 	for zombie_id in GameState.ZOMBIE_ORDER:
 		var zombie_count_pill: ResourcePill = zombie_count_pills.get(zombie_id) as ResourcePill
 		if zombie_count_pill != null:
-			zombie_count_pill.set_resource(GameState.get_zombie_count_name(zombie_id), GameState.get_zombie_count(zombie_id), _get_zombie_accent_color(zombie_id))
+			var zombie_count_name: String = "Farmhand Zombies" if zombie_id == GameState.ZOMBIE_FARMHAND else GameState.get_zombie_count_name(zombie_id)
+			zombie_count_pill.set_resource(zombie_count_name, GameState.get_zombie_count(zombie_id), _get_zombie_accent_color(zombie_id))
 
 		var raise_button: Button = raise_zombie_buttons.get(zombie_id) as Button
 		if raise_button != null:
-			raise_button.text = "Raise %s (%d)" % [GameState.get_zombie_short_name(zombie_id), GameState.get_zombie_coin_cost(zombie_id)]
-			raise_button.disabled = not GameState.can_raise_zombie(zombie_id)
-
-	if raid_modal_layer != null and raid_modal_layer.visible:
-		_update_raid_modal()
+			raise_button.text = "Raise %s" % GameState.get_zombie_short_name(zombie_id)
+			raise_button.disabled = zombie_id != GameState.ZOMBIE_FARMHAND and not GameState.can_raise_zombie(zombie_id)
